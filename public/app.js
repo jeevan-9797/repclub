@@ -150,12 +150,24 @@ function modal(title,html,action='',submit='Save'){
  icons();if(!dialog.open)dialog.showModal()
 }
 function options(){return '<datalist id="names">'+catalog().map(i=>'<option value="'+esc(i.name)+'">').join('')+'</datalist>'}
+function exerciseFinder(){
+ return `<div id="finder"><div class="line"><input id="pick" type="search" aria-label="Find an exercise" aria-controls="matches" aria-expanded="false" autocomplete="off" enterkeyhint="search" placeholder="Find an exercise" maxlength="55">${button('append','Add','plus','outline')}</div>
+ <div id="matches" hidden></div></div>`
+}
 function editDay(){
  modal('Edit '+days[selectedDay],`<label>Session name<input required id="title" maxlength="35" value="${esc(draft.title)}"></label><p>Tap a result to add it, or type a custom exercise and tap Add.</p>
- <div id="finder"><div class="line"><input id="pick" type="search" aria-label="Find an exercise" aria-controls="matches" aria-expanded="false" autocomplete="off" enterkeyhint="search" placeholder="Find an exercise" maxlength="55">${button('append','Add','plus','outline')}</div>
- <div id="matches" hidden></div></div>
+ ${exerciseFinder()}
  <label>Exercises · one per line<textarea rows="6" id="moves" placeholder="Leave empty for a rest day">${esc(draft.names.join('\n'))}</textarea></label>`,'plan','Save split')
- const input=$('#pick'),box=$('#matches'),moves=$('#moves'),finder=$('#finder')
+ const moves=$('#moves')
+ bindFinder(name=>{
+  const lines=moves.value.split('\n').filter(line=>line.trim())
+  if(lines.length>=40){$('#error').textContent='Use up to 40 exercises per day.';return false}
+  moves.value=[moves.value.trim(),name].filter(Boolean).join('\n')
+  moves.scrollTop=moves.scrollHeight
+ })
+}
+function bindFinder(add){
+ const input=$('#pick'),box=$('#matches'),finder=$('#finder')
  const items=catalog()
  const normalize=s=>s.toLowerCase().replace(/[-\s]+/g,' ').trim()
  const viewport=window.visualViewport
@@ -193,14 +205,11 @@ function editDay(){
  }
  function append(name){
   if(!name){input.focus();search();return}
-  const lines=moves.value.split('\n').filter(line=>line.trim())
-  if(lines.length>=40){$('#error').textContent='Use up to 40 exercises per day.';return}
+  if(add(name)===false)return
   $('#error').textContent=''
-  moves.value=[moves.value.trim(),name].filter(Boolean).join('\n')
   input.value=''
   hide()
   input.blur()
-  moves.scrollTop=moves.scrollHeight
  }
  input.addEventListener('focus',search)
  input.addEventListener('click',search)
@@ -248,9 +257,39 @@ function fields(i,r){
  ${r.unit==='kg'?button('set:'+i,'Add different set','plus','link'):''}`
 }
 function drawRows(){$('#rows').innerHTML=rows.map((r,i)=>'<div class="entry" data-index="'+i+'">'+fields(i,r)+'</div>').join('');icons()}
-function log(names){
- rows=(names.length?names:['']).map(newRow)
- modal('Log workout',`<label>Workout date<input type="date" id="date" required max="${today}" value="${today}"></label><p>Use 0 kg for bodyweight. Remove any skipped exercises.</p><div id="rows"></div>${options()}${button('row','Add exercise','plus','outline')}`,'workout','Save workout');drawRows()
+function log(names,date=today){
+ const dayFor=value=>(new Date(value+'T12:00').getDay()+6)%7
+ const drafts=new Map()
+ const choices=plan.map((d,i)=>`<option value="${i}">${days[i]} · ${esc(d.title)}</option>`).join('')
+ modal('Log workout',`<label>Workout date<input type="date" id="date" required max="${today}" value="${date}"></label>
+ <label>My split<select id="workoutSplit">${choices}<option value="-1">Custom workout</option></select></label>
+ <p id="workoutHint"></p>${button('findExtra','Add exercise','plus','outline')}<div id="rows"></div>${options()}
+ <h3>Add exercise</h3><small>Search or type a name and tap Add. Changes apply only to this workout.</small>
+ ${exerciseFinder()}`,'workout','Save workout')
+ const picker=$('#workoutSplit'),calendar=$('#date')
+ function choose(index){
+  picker.value=String(index)
+  const source=index===-1?names||[]:plan[index].names
+  const key=calendar.value+':'+index
+  if(!drafts.has(key))drafts.set(key,source.map(newRow))
+  rows=drafts.get(key)
+  $('[data-action=findExtra]').hidden=!source.length
+  $('#workoutHint').textContent=source.length?'Use 0 kg for bodyweight. Remove any skipped exercises.':index===-1?'Build your own workout below.':'Rest day. Add exercises below or choose another split day.'
+  $('#pick').value=''
+  $('#error').textContent=''
+  drawRows()
+ }
+ choose(names?-1:dayFor(date))
+ picker.onchange=()=>choose(+picker.value)
+ calendar.onchange=()=>{
+  if(calendar.validity.valid&&+picker.value!==-1)choose(dayFor(calendar.value))
+ }
+ bindFinder(name=>{
+  if(rows.length>=100){$('#error').textContent='Use up to 100 entries per workout.';return false}
+  rows.push(newRow(name))
+  drawRows()
+  dialog.querySelector('.entry:last-child').scrollIntoView({block:'center'})
+ })
 }
 function showProfiles(){
  const modes=[['system','System','monitor'],['light','Light','sun'],['dark','Dark','moon']]
@@ -314,11 +353,11 @@ async function act(action){
  case 'edit':selectedDay=i;draft=structuredClone(plan[i]);editDay();break
  case 'workout':{
  const date=page==='Progress'&&diary||today
- log(plan[(new Date(date+'T12:00').getDay()+6)%7].names);$('#date').value=date;break
+ log(undefined,date);break
  }
  case 'custom':log([]);break
  case 'log':log([arg]);break
- case 'row':rows.push(newRow(''));drawRows();dialog.querySelector('.entry:last-child input').focus();break
+ case 'findExtra':$('#pick').focus();$('#finder').scrollIntoView({block:'center'});break
  case 'set':rows.splice(i+1,0,{...rows[i],sets:1});drawRows();break
  case 'remove':rows.splice(i,1);drawRows();break
  case 'check':if(active)return toast('Already checked in today');await api('checkin',{date:today});await load();toast('Checked in for today!');break
