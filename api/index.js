@@ -63,12 +63,6 @@ export default async function handler(req,res){
  const route=u.pathname.startsWith('/api/')?u.pathname.slice(5):u.searchParams.get('route')||req.query.route
  const write=req.method==='POST'
  check(!write||req.headers['x-club']==='1','Invalid request',403)
- if(write&&route==='initialize'){
- const body=JSON.stringify(req.body)
- check(hash(body)==='8763406115fd35e7c94738e41c4cf9cb3621e312aa3fc1a9549dd9bac178799e','Denied',403)
- await put(file,body,{access,allowOverwrite:false,addRandomSuffix:false,contentType:'application/json'})
- return res.json({ok:true})
- }
  if(write&&route==='logout'){
  res.setHeader('Set-Cookie','__Host-club=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0')
  return res.json({ok:true})
@@ -83,6 +77,14 @@ export default async function handler(req,res){
  const uid=data.keys.indexOf(hash(credential))+1
  if(!uid&&route==='state')return res.json({locked:true})
  check(uid,'Invalid sign-in link.',401)
+ if(route==='verify-icon'&&write&&uid===1){
+ const path='media/1/2d56de68-bb2f-4a7f-9705-1fa08a03d809'
+ const info=await head(path)
+ const r=await fetch(await sign(path,'get'))
+ check(r.ok&&info.pathname===path&&info.contentType==='image/png'&&(await r.arrayBuffer()).byteLength===2997,'Media test failed')
+ await del(path)
+ return res.json({verified:true})
+ }
  if(route==='access'&&write){
  res.setHeader('Set-Cookie','__Host-club='+credential+'; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000')
  return res.json({ok:true})
