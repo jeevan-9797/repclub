@@ -243,10 +243,19 @@ function bindFinder(add){
  $('#form').addEventListener('pointerdown',e=>{if(!finder.contains(e.target))hide()})
  $('#form').addEventListener('focusin',e=>{if(!finder.contains(e.target))hide()})
 }
-function previous(name){return workouts.flatMap(w=>w.items).find(i=>i.name===name)}
+function previous(name){
+ const date=$('#date').value||today
+ const key=name.trim().toLowerCase()
+ for(const workout of workouts){
+  if(workout.date>date)continue
+  // Workouts are newest first, but sets within each workout are in logging order.
+  const last=workout.items.findLast(item=>item.name.trim().toLowerCase()===key)
+  if(last)return last
+ }
+}
 function newRow(name){
  const last=previous(name),unit=last?.unit||catalog().find(i=>i.name===name)?.unit||'kg'
- return {name,sets:1,reps:'',weight:'',unit}
+ return {name,sets:1,reps:unit==='kg'?(last?.reps??''):'',weight:last?.weight??'',unit}
 }
 function fields(i,r){
  const last=previous(r.name)
@@ -274,7 +283,7 @@ function log(names,date=today){
   if(!drafts.has(key))drafts.set(key,source.map(newRow))
   rows=drafts.get(key)
   $('[data-action=findExtra]').hidden=!source.length
-  $('#workoutHint').textContent=source.length?'Use 0 kg for bodyweight. Remove any skipped exercises.':index===-1?'Build your own workout below.':'Rest day. Add exercises below or choose another split day.'
+  $('#workoutHint').textContent=source.length?'Reps and weight start at your last set. Edit them or remove skipped exercises. Use 0 kg for bodyweight.':index===-1?'Build your own workout below.':'Rest day. Add exercises below or choose another split day.'
   $('#pick').value=''
   $('#error').textContent=''
   drawRows()
@@ -369,7 +378,15 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');
 document.addEventListener('input',e=>{
  let el=e.target,k=el.dataset.field
  if(el.id==='search'||el.id==='filter'){$('#results').innerHTML=results($('#search').value,$('#filter').value);icons()}
- if(k){let i=+el.closest('.entry').dataset.index;rows[i][k]=el.value;if(k==='unit')drawRows()}
+ if(k){
+  const row=rows[+el.closest('.entry').dataset.index]
+  row[k]=el.value
+  if(k==='unit'){
+   const last=previous(row.name)
+   row.weight=last?.unit===row.unit?last.weight:''
+   drawRows()
+  }
+ }
 })
 document.addEventListener('change',e=>{
  const el=e.target
