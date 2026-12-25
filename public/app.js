@@ -4,8 +4,12 @@ const icon=n=>'<i data-lucide="'+n+'"></i>',icons=()=>lucide.createIcons()
 const preset=n=>n<=4?'<img class="avatar" alt="" src="/'+n+'.svg">':'<span class="avatar mascot">'+['🐯','🦊','🐼','🐻'][n-5]+'</span>'
 function avatar(id){
  const member=users?.find(u=>u.id===id)
- return member?.photoVersion?'<img class="avatar" alt="" src="/api/avatar/'+id+'?v='+esc(member.photoVersion)+'">':preset(member?.avatar||id)
+ return member?.photoVersion?'<img class="avatar" data-fallback="'+(member.avatar||id)+'" alt="" src="/api/avatar/'+id+'?v='+esc(member.photoVersion)+'">':preset(member?.avatar||id)
 }
+document.addEventListener('error',e=>{
+ const el=e.target
+ if(el.matches?.('img[data-fallback]'))el.outerHTML=preset(Number(el.dataset.fallback))
+},true)
 const button=(a,label,i='',cls='')=>'<button type="button" class="'+cls+'" data-action="'+a+'">'+(i?icon(i):'')+label+'</button>'
 const days=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']
 const iso=d=>new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)
@@ -62,13 +66,29 @@ function installHelp(){
  const instructions=matchMedia('(display-mode: standalone)').matches||navigator.standalone?'<p>RepClub is installed.</p>':'<h3>Install on your phone</h3><p>On iPhone, open this page in Safari, tap Share, then Add to Home Screen. Keep Open as Web App on.</p><p>On Android, open the Chrome menu and choose Add to Home screen, then Install.</p><button type="button" class="primary install" data-action="install" '+(installer?'':'hidden')+'>Install RepClub</button>'
  return instructions+(db.locked?'':button('logout','Sign out','log-out','outline'))
 }
-function go(name){page=name;offset=0;dates();render();window.scrollTo(0,0)}
+let splitOwner=0
+if(Object.hasOwn(pages,window.history.state?.section))page=window.history.state.section
+function go(name,fromBack=false){
+ if(!fromBack){
+  if(name==='Dashboard'&&window.history.state?.section){window.history.back();return}
+  if(name!=='Dashboard'){
+   const method=window.history.state?.section?'replaceState':'pushState'
+   window.history[method]({section:name},'','/')
+  }
+ }
+ page=name;offset=0;splitOwner=0;dates();render();window.scrollTo(0,0)
+}
+window.addEventListener('popstate',event=>{
+ if(!uid)return
+ if(dialog.open)dialog.close()
+ go(Object.hasOwn(pages,event.state?.section)?event.state.section:'Dashboard',true)
+})
 function render(){
  const views={'Dashboard':dashboard,'My split':split,'Exercises':exercises,'Progress':progress,'Crew feed':feed,'Challenges':challenge}
  app.innerHTML=`<aside>${brand()}<nav>${Object.entries(pages).map(([p,i])=>button('go:'+p,'<span>'+p+'</span>',i,p===page?'selected':'')).join('')}</nav>
- <div class="bottom">${preview?button('profiles','Set up your crew','user-plus','setup'):button('profiles','Install & account','smartphone')}
+ <div class="bottom">${preview?button('profiles','Set up your crew','user-plus','setup'):button('profiles','Settings','settings')}
  ${button('profiles',avatar(uid)+'<span>'+esc(me.name)+'<small>'+(preview?'Preview mode':'My profile')+'</small></span>'+icon('chevrons-up-down'),'','member')}</div></aside>
- <main><header><h1>${page}</h1><div class="date">${icon('calendar-days')}${fmt(today,{weekday:'long',month:'long',day:'numeric'})}</div>${button('alerts','<span class="sr">Notifications</span>','bell','bellButton')}${button('chat:0','Chat','messages-square','chatOpen')}${button('profiles',avatar(uid)+'<span class="sr">My profile</span>','','mobile')}</header>
+ <main><header><h1>${page}</h1><div class="date">${icon('calendar-days')}${fmt(today,{weekday:'long',month:'long',day:'numeric'})}</div>${button('alerts','<span class="sr">Notifications</span>','bell','bellButton')}${button('chat:0','Chat','messages-square','chatOpen')}${button('profiles','<span class="sr">Settings</span>','settings','mobile gear')}</header>
  ${preview?'<div class="preview">'+button('profiles','Preview · Set up crew','user-plus')+'</div>':''}
  ${views[page]()}</main>`
  icons();landscape();if(typeof updateBadge==="function")updateBadge()
@@ -103,8 +123,13 @@ function challenge(){
  return challengeCard()+`<section><h2>${challenges[month][1]}</h2><p>Share a challenge post each day from the 1st through the 7th. Each day counts once per person.</p>${current?button('challenge','Share check-in','plus','primary'):'<p>This month’s challenge has ended.</p>'}
  ${users.map(u=>{let dates=new Set(entries.filter(e=>e.user===u.id&&e.challenge&&e.day.startsWith(today.slice(0,7))).map(e=>e.day));return '<div class="person">'+avatar(u.id)+esc(u.name)+'<b>'+dates.size+' / 7</b></div>'}).join('')}</section><section><h2>Up next · ${fmt(iso(new Date(new Date().getFullYear(),month+1,1)),{month:'long'})} 1–7</h2><h3>${challenges[(month+1)%12][0]}</h3>${challenges[(month+1)%12][1]}</section>`
 }
-function split(){return `<div class="line"><p>Your personal weekly plan repeats every Monday. Edit any day to make it yours.</p>${button('workout','Log workout','plus','primary')}</div>
- ${plan.map((d,i)=>`<section class="line"><div><small>${days[i]}${day===i?' · Today':''}</small><h2>${esc(d.title)}</h2><p>${d.names.map(esc).join(' · ')||'No exercises planned'}</p></div>${button('edit:'+i,'Edit','pencil','outline')}</section>`).join('')}`}
+function split(){
+ const owner=users.find(u=>u.id===splitOwner)||me
+ const mine=owner.id===uid,saved=db.splits?.[owner.id],weekPlan=mine?plan:saved||starter
+ return '<div class="splitMembers">'+[me,...users.filter(u=>u.id!==uid)].map(u=>button('split:'+u.id,avatar(u.id)+'<span>'+esc(u.id===uid?'You':u.name)+'</span>','',owner.id===u.id?'chosen':'')).join('')+'</div>'+
+ '<div class="line"><p>'+(mine?'Your crew can see this plan. Only you can edit it.':esc(owner.name)+' · '+(saved?'Weekly split':'Starter split')+' · View only')+'</p>'+(mine?button('workout','Log workout','plus','primary'):'')+'</div>'+
+ weekPlan.map((d,i)=>`<section class="line"><div><small>${days[i]}${day===i?' · Today':''}</small><h2>${esc(d.title)}</h2><p>${d.names.map(esc).join(' · ')||'No exercises planned'}</p></div>${mine?button('edit:'+i,'Edit','pencil','outline'):''}</section>`).join('')
+}
 function catalog(){return [...library,...Array.from(new Set([...workouts.flatMap(w=>w.items.map(i=>i.name)),...plan.flatMap(d=>d.names)])).filter(n=>!library.some(i=>i.name===n)).map(name=>({name,group:'Custom',unit:workouts.flatMap(w=>w.items).find(i=>i.name===name)?.unit||'kg'}))]}
 function exercises(){return `<div class="line"><input id="search" placeholder="Search exercises…" aria-label="Search exercises"><select id="filter" aria-label="Muscle group"><option>All groups</option>${Object.keys(groups).concat('Custom').map(g=>'<option>'+g+'</option>').join('')}</select>${button('custom','Custom','plus','primary')}</div><section id="results">${results()}</section>`}
 function results(q='',group='All groups'){return catalog().filter(i=>(group==='All groups'||group===i.group)&&i.name.toLowerCase().includes(q.toLowerCase())).map(i=>`<div class="person"><div><b>${esc(i.name)}</b><small>${i.group}</small></div>${button('history:'+esc(i.name),'','chart-spline','push')}${button('log:'+esc(i.name),'Log','plus','outline')}</div>`).join('')||'No matches. Add a custom exercise.'}
@@ -118,10 +143,14 @@ function progress(){
  ${diary?'<p>'+fmt(diary)+' · '+(me.days.includes(diary)?'Checked in':'No check-in')+'</p>':''}
  ${['kg','min'].map(unit=>{const list=items.filter(i=>i.unit===unit);return list.length?'<h3>Best · '+Math.max(...list.map(i=>i.weight))+' '+unit+' · '+list.length+' entries</h3>':''}).join('')}${workoutHistory(ws)}</section>`
 }
+function replies(post){
+ const items=entries.filter(e=>e.kind==='reply'&&e.parent===post).reverse()
+ return '<div class="replies">'+items.map(r=>'<div class="reply">'+avatar(r.user)+'<div><b>'+esc(users.find(u=>u.id===r.user)?.name)+'</b><small>'+new Date(r.created).toLocaleString()+'</small><p>'+esc(r.text)+'</p></div>'+(r.user===uid?button('delete:'+r.id,'<span class="sr">Delete reply</span>','trash-2','push'):'')+'</div>').join('')+button('reply:'+post,'Reply'+(items.length?' · '+items.length:''),'reply','outline')+'</div>'
+}
 function feed(){
  return '<div class="line"><p>Only your four members can see posts.</p>'+button('post','Share progress','camera','primary')+'</div>'+entries.filter(e=>e.kind==='post').map(e=>{
  const url='/api/media/'+e.id
- return `<section class="post"><div class="person">${avatar(e.user)}<div>${esc(users.find(u=>u.id===e.user)?.name)}<small>${new Date(e.created).toLocaleString()}${e.challenge?' · Monthly challenge':''}</small></div>${e.user===uid?button('delete:'+e.id,'','trash-2','push'):''}</div><p>${esc(e.caption)}</p>${e.mime?.startsWith('video')?'<video controls playsinline preload="metadata" src="'+url+'"></video>':e.mime?'<img loading="lazy" alt="Progress update" src="'+url+'">':''}</section>`
+ return `<section class="post" id="post-${e.id}"><div class="person">${avatar(e.user)}<div>${esc(users.find(u=>u.id===e.user)?.name)}<small>${new Date(e.created).toLocaleString()}${e.challenge?' · Monthly challenge':''}</small></div>${e.user===uid?button('delete:'+e.id,'','trash-2','push'):''}</div><p>${esc(e.caption)}</p>${e.mime?.startsWith('video')?'<video controls playsinline preload="metadata" src="'+url+'"></video>':e.mime?'<img loading="lazy" alt="Progress update" src="'+url+'">':''}${replies(e.id)}</section>`
  }).join('')+(!entries.some(e=>e.kind==='post')?'<section>Share the first photo or video with your crew.</section>':'')
 }
 function modal(title,html,action='',submit='Save'){
@@ -150,10 +179,14 @@ function log(names){
  rows=(names.length?names:['']).map(newRow)
  modal('Log workout',`<label>Workout date<input type="date" id="date" required max="${today}" value="${today}"></label><p>Use 0 kg for bodyweight. Remove any skipped exercises.</p><div id="rows"></div>${options()}${button('row','Add exercise','plus','outline')}`,'workout','Save workout');drawRows()
 }
-function showProfiles(){modal(esc(me.name),'<div class="identity">'+avatar(uid)+button('picture','Change avatar or photo','camera','outline')+'</div>'+musicBar()+installHelp())}
+function showProfiles(){
+ const modes=[['system','System','monitor'],['light','Light','sun'],['dark','Dark','moon']]
+ modal('Settings','<div class="identity">'+avatar(uid)+'<div><b>'+esc(me.name)+'</b>'+button('picture','Change picture','camera','link')+'</div></div><h3>Appearance</h3><div class="themes">'+modes.map(([value,label,symbol])=>button('theme:'+value,label,symbol)).join('')+'</div>'+button('alerts','Phone notifications','bell','outline settingsAlert')+musicBar()+installHelp())
+ selectAppearance(appearance)
+}
 function sign(id){
  profile=id
- modal('Create your profile',avatar(id)+'<label>Your name<input required name="name" maxlength="22"></label><p>You’ll get an editable weekly split. Your crew sees activity dates, streaks and shared posts. Exercises and weights stay private.</p>','login','Join RepClub')
+ modal('Create your profile',avatar(id)+'<label>Your name<input required name="name" maxlength="22"></label><p>You’ll get an editable weekly split. Your crew sees your weekly split, activity dates, streaks and posts. Your workout logs and weights stay private.</p>','login','Join RepClub')
 }
 let deleting,afterLogin=''
 async function act(action){
@@ -162,6 +195,14 @@ async function act(action){
  afterLogin=a==='delete'?'':action;return showProfiles()
  }
  switch(a){
+ case 'split':splitOwner=i;render();break
+ case 'theme':selectAppearance(arg);break
+ case 'reply':{
+  const post=entries.find(e=>e.kind==='post'&&e.id===i)
+  modal('Reply to '+esc(users.find(u=>u.id===post.user)?.name),'<input type="hidden" name="parent" value="'+i+'"><p>'+esc(post.caption||'Progress update')+'</p><textarea name="text" rows="4" maxlength="600" placeholder="Write a reply…" required></textarea><small>Visible to all four members</small>','reply','Post reply')
+  dialog.querySelector('textarea').focus()
+  break
+ }
  case 'close':dialog.close();break
  case 'go':diary='';exercise='';metric='Volume';go(arg);break
  case 'all':diary='';render();break
@@ -171,7 +212,13 @@ async function act(action){
  case 'unlink':$('#spotify').value='';break
  case 'chat':openChat(i);break
  case 'alerts':await alerts();break
- case 'enablePush':await enablePush();break
+ case 'enablePush':{
+  const enable=dialog.querySelector('[data-action="enablePush"]')
+  enable.disabled=true
+  $('#error').textContent=''
+  try{await enablePush()}finally{enable.disabled=false}
+  break
+ }
  case 'disablePush':await disablePush();await alerts();break
  case 'testPush':await testPush();break
  case 'older':await updateThread(true);break
@@ -194,7 +241,7 @@ async function act(action){
  case 'remove':rows.splice(i,1);drawRows();break
  case 'check':if(active)return toast('Already checked in today');await api('checkin',{date:today});await load();toast('Checked in for today!');break
  case 'post':case 'challenge':modal('Share with your crew',`<label>Photo or video · up to 100 MB<input name="file" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"></label><textarea name="caption" maxlength="600" rows="4" placeholder="How did today go?"></textarea>${new Date().getDate()<=7?'<label><input type="checkbox" name="challenge" '+(a==='challenge'?'checked':'')+'> '+challenges[month][0]+' · '+challenges[month][1]+'</label>':''}`,'post','Share progress');break
- case 'delete':deleting=i;modal('Delete '+(page==='Progress'?'entire workout':'post')+'?','<p>This cannot be undone.</p>','delete','Delete');break
+ case 'delete':deleting=i;modal('Delete '+(page==='Progress'?'entire workout':entries.find(e=>e.id===i)?.kind==='reply'?'reply':'post and replies')+'?','<p>This cannot be undone.</p>','delete','Delete');break
  }
 }
 function showError(e){if(dialog.open)$('#error').textContent=e.message;else toast(e.message)}
@@ -222,20 +269,27 @@ dialog.addEventListener('submit',async e=>{
  const form=e.target,kind=form.dataset.kind,fd=new FormData(form),save=form.querySelector('.confirm')
  if(!kind||save.disabled)return
  save.disabled=true
+ $('#error').textContent=''
  try{
  let body
+ if(kind==='reply')body={parent:Number(fd.get('parent')),text:fd.get('text')}
  if(kind==='chat'){
   const input=$('#message'),to=+$('#room').value
-  await api('message',{to,text:input.value})
-  if(form.isConnected){input.value='';input.focus();await updateThread(false,true)}
+  const sent=input.value
+  await api('message',{to,text:sent})
+  if(form.isConnected){if(input.value===sent)input.value='';input.focus();await updateThread(false,true)}
   return
  }
  if(kind==='playlist')body={id:playlistId(fd.get('spotify'))}
  if(kind==='avatar'){
   if(photoFile){
-   const upload=await api('upload',{mime:'image/jpeg',avatar:true})
-   const result=await fetch(upload.url,{method:'PUT',headers:{'content-type':'image/jpeg'},body:photoFile})
-   if(!result.ok)throw Error('Could not upload this image. Try again.')
+   const jpeg=await new Promise((resolve,reject)=>{
+    const reader=new FileReader()
+    reader.onerror=()=>reject(Error('Could not read the photo.'))
+    reader.onload=()=>resolve(reader.result.split(',')[1])
+    reader.readAsDataURL(photoFile)
+   })
+   const upload=await api('avatar-upload',{jpeg})
    body={photo:upload.media}
   }else if(fd.get('preset'))body={avatar:Number(fd.get('preset'))}
   else throw Error('Pick an avatar or upload a photo.')
@@ -254,8 +308,12 @@ dialog.addEventListener('submit',async e=>{
  if(kind==='post'){if(fd.get('file').size>100000000)throw Error('Please select a file under 100 MB.');body=fd}
  await api(kind,body)
  dialog.close()
- if(kind==='post')page='Crew feed'
+ if(kind==='post'&&page!=='Crew feed')go('Crew feed')
  await load()
+ if(kind==='reply'){
+  $('#post-'+body.parent+' .replies')?.scrollIntoView({block:'nearest'})
+  return toast('Reply posted')
+ }
  toast(({avatar:'Profile picture updated',playlist:body?.id?'Playlist linked':'Playlist removed',login:'Welcome to RepClub!',post:'Shared with your crew',delete:'Deleted',workout:'Workout saved',plan:'Split saved'})[kind])
  if(kind==='login'&&afterLogin){const action=afterLogin;afterLogin='';await act(action)}
  }catch(err){showError(err)}finally{save.disabled=false}

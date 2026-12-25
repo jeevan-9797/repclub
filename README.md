@@ -25,3 +25,9 @@ Open Chat and select the whole crew or one member. While visible, Chat listens f
 Tap the bell on each device, enable notifications, allow the system prompt and use the test button. On iPhone or iPad, add the app to the Home Screen in Safari first, then launch it from there. The app requires internet access. Direct messages notify the recipient. Group messages and shared progress posts notify the other members. Check-ins, workouts and private logs do not trigger alerts. Delivery depends on browser and OS notification settings.
 
 The first authenticated notification setup generates a VAPID key pair in private Blob storage at club/webpush.json. Preserve this key pair across deployments. Only the public key goes to clients. Subscriptions are private, capped at six per member and removed on opt-out or expired push responses. Notifications contain navigation metadata without private text or photos. The service worker does not cache account data.
+
+## Settings and crew sharing
+
+Open the gear on mobile or Settings on desktop. System follows the device color scheme. Light and Dark override it on that device. Use My split to browse weekly exercise lists. Other members can read a split but cannot edit it or see private workout logs. Replies are visible under each post to the whole crew. Authors may delete their own replies and removing a post removes its replies. Browser Back returns from sections to Dashboard before leaving RepClub.
+
+State reads request identity encoding. Keep this setting when updating Blob integration so the strong storage version remains valid for conditional writes. Photos use authenticated same-origin transfers and are displayed with a preset fallback.

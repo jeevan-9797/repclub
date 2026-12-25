@@ -2,9 +2,14 @@ import { get,put,del,head,issueSignedToken,presignUrl,BlobPreconditionFailedErro
 import {createHash,randomUUID} from 'node:crypto'
 import {waitUntil} from '@vercel/functions'
 import {setSubscription,publicKey,notify,deliver} from '../lib/push.js'
-import {publish,stream} from '../lib/live.js'
+import {publish,stream,readState} from '../lib/live.js'
 const hash=s=>createHash('sha256').update(s).digest('hex')
 const file='club/state.json',access='private'
+function writeState(data,tag){
+ // A weak validator for a compressed response is not a storage version.
+ check(tag&&!tag.startsWith('W/'),'Storage version unavailable. Please retry.',503)
+ return put(file,JSON.stringify(data),{access,contentType:'application/json',allowOverwrite:true,ifMatch:tag,addRandomSuffix:false})
+}
 const types=['image/jpeg','image/png','image/gif','image/webp','video/mp4','video/webm','video/quicktime']
 function check(ok,message='Invalid request',status=400){if(!ok)throw Object.assign(Error(message),{userStatus:status})}
 const validName=n=>typeof n==='string'&&n.trim()&&n.length<=55
@@ -34,11 +39,11 @@ export function revision(data,uid){
 async function dispatch(data,uid,route,body){
  const expired=await notify(data,uid,route,body)
  if(!expired.length)return
- const read=await get(file,{access,useCache:false})
+ const read=await readState()
  const current=await new Response(read.stream).json()
  current.devices=(current.devices||[]).filter(d=>!expired.includes(d.subscription.endpoint))
  try{
-  await put(file,JSON.stringify(current),{access,contentType:'application/json',allowOverwrite:true,ifMatch:read.blob.etag,addRandomSuffix:false})
+  await writeState(current,read.blob.etag)
  }catch(e){if(!(e instanceof BlobPreconditionFailedError))throw e}
 }
 export function messages(data,uid,to,before=Infinity){
@@ -51,7 +56,12 @@ export function messages(data,uid,to,before=Infinity){
 export function view(data,uid){
  const users=data.users.map(({id,name,avatar,photoVersion})=>({id,name,avatar,photoVersion,days:[...new Set(data.entries.filter(e=>e.user===id&&['workout','checkin'].includes(e.kind)).map(e=>e.date))]}))
  const self=data.users.find(u=>u.id===uid)
- return {uid:self?uid:null,slot:uid,latest:self?latest(data,uid):{},playlist:self?.playlist||'',users,entries:data.entries.filter(e=>e.user===uid||e.kind==='post').map(({media,...e})=>e)}
+ const splits={}
+ for(const u of users){
+  const saved=data.entries.find(e=>e.user===u.id&&e.kind==='plan')
+  if(saved)splits[u.id]=saved.plan.map(({title,names})=>({title,names}))
+ }
+ return {uid:self?uid:null,slot:uid,latest:self?latest(data,uid):{},playlist:self?.playlist||'',users,splits,entries:data.entries.filter(e=>e.user===uid||e.kind==='post'||e.kind==='reply').map(({media,...e})=>e)}
 }
 export async function change(data,uid,route,b){
  const entries=data.entries
@@ -69,7 +79,9 @@ export async function change(data,uid,route,b){
  if(route==='delete'){
  const i=entries.findIndex(e=>e.id===b.id&&e.user===uid)
  check(i>=0,'Entry unavailable',404)
- return entries.splice(i,1)[0].media
+ const removed=entries.splice(i,1)[0]
+ if(removed.kind==='post')data.entries=entries.filter(e=>e.kind!=='reply'||e.parent!==removed.id)
+ return removed.media
  }
  if(route==='message'){
  const room=conversation(data,uid,b.to)
@@ -77,6 +89,10 @@ export async function change(data,uid,route,b){
  data.chats??={}
  const history=data.chats[room]??=[]
  history.push({id:randomUUID(),user:uid,text:b.text.trim(),created:Date.now()})
+ }else if(route==='reply'){
+ check(entries.some(e=>e.kind==='post'&&e.id===b.parent),'This post is no longer available.',404)
+ check(typeof b.text==='string'&&b.text.trim()&&b.text.length<=600,'Enter a reply of up to 600 characters.')
+ add('reply',{parent:b.parent,text:b.text.trim()})
  }else if(route==='playlist'){
  check(typeof b.id==='string'&&(b.id===''||/^[a-zA-Z0-9]{22}$/.test(b.id)),'Use a Spotify playlist link.')
  data.users.find(u=>u.id===uid).playlist=b.id
@@ -134,8 +150,9 @@ export default async function handler(req,res){
  const credential=write&&route==='access'?req.body?.key:req.cookies['__Host-club']
  if(!credential&&route==='state')return res.json({locked:true})
  check(typeof credential==='string'&&/^[a-f0-9]{64}$/.test(credential),'Use your private sign-in link.',401)
- for(let n=0;n<4;n++){
- const read=await get(file,{access,useCache:false})
+ for(let n=0;n<7;n++){
+ if(n)await new Promise(resolve=>setTimeout(resolve,(25+Math.random()*45)*2**(n-1)))
+ const read=await readState()
  check(read?.stream,'Setup in progress',503)
  const data=await new Response(read.stream).json()
  const uid=data.keys.indexOf(hash(credential))+1
@@ -165,7 +182,21 @@ export default async function handler(req,res){
  if(route.startsWith('avatar/')){
  const member=data.users.find(u=>u.id===Number(route.split('/')[1]))
  check(member?.photo,'Missing avatar',404)
- return res.redirect(307,await sign(member.photo,'get'))
+ const photo=await get(member.photo,{access,useCache:false})
+ check(photo?.stream,'Missing avatar',404)
+ res.setHeader('Content-Type','image/jpeg')
+ res.setHeader('Cache-Control','private, max-age=300')
+ res.setHeader('Vary','Cookie')
+ return res.end(Buffer.from(await new Response(photo.stream).arrayBuffer()))
+ }
+ if(route==='avatar-upload'&&write){
+ const jpeg=req.body?.jpeg
+ check(typeof jpeg==='string'&&jpeg.length<=1333336&&jpeg.startsWith('/9j/'),'Choose a smaller JPEG photo.')
+ const bytes=Buffer.from(jpeg,'base64')
+ check(bytes.length<=1000000&&bytes.at(-2)===255&&bytes.at(-1)===217,'Invalid profile image.')
+ const media='avatars/'+uid+'/'+randomUUID()
+ await put(media,bytes,{access,contentType:'image/jpeg',addRandomSuffix:false,allowOverwrite:false})
+ return res.json({media})
  }
  if(route.startsWith('media/')){
  const row=data.entries.find(e=>e.kind==='post'&&e.id===Number(route.split('/')[1]))
@@ -180,7 +211,7 @@ export default async function handler(req,res){
  }
  const remove=await change(data,uid,route,req.body)
  try{
- await put(file,JSON.stringify(data),{access,contentType:'application/json',allowOverwrite:true,ifMatch:read.blob.etag,addRandomSuffix:false})
+ await writeState(data,read.blob.etag)
  }catch(err){if(err instanceof BlobPreconditionFailedError)continue;throw err}
  if(route==='message')publish(data)
  if(route==='message'||route==='post'){
@@ -189,7 +220,7 @@ export default async function handler(req,res){
  if(remove)await del(remove).catch(()=>console.error('Media cleanup failed'))
  return res.json({ok:true})
  }
- check(false,'Another member saved at the same time. Try again.',409)
+ check(false,'Your change could not be saved after several attempts. Please retry.',409)
  }catch(e){
  if(res.headersSent){res.end();return}
  if(!e.userStatus)console.error(e.name,e.message?.split('https')[0].slice(0,120))
