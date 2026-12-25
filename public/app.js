@@ -68,10 +68,11 @@ function render(){
  app.innerHTML=`<aside>${brand()}<nav>${Object.entries(pages).map(([p,i])=>button('go:'+p,'<span>'+p+'</span>',i,p===page?'selected':'')).join('')}</nav>
  <div class="bottom">${preview?button('profiles','Set up your crew','user-plus','setup'):button('profiles','Install & account','smartphone')}
  ${button('profiles',avatar(uid)+'<span>'+esc(me.name)+'<small>'+(preview?'Preview mode':'My profile')+'</small></span>'+icon('chevrons-up-down'),'','member')}</div></aside>
- <main><header><h1>${page}</h1><div class="date">${icon('calendar-days')}${fmt(today,{weekday:'long',month:'long',day:'numeric'})}</div>${button('chat:0','Chat','messages-square','chatOpen')}${button('profiles',avatar(uid)+'<span class="sr">My profile</span>','','mobile')}</header>
+ <main><header><h1>${page}</h1><div class="date">${icon('calendar-days')}${fmt(today,{weekday:'long',month:'long',day:'numeric'})}</div>${button('alerts','<span class="sr">Notifications</span>','bell','bellButton')}${button('chat:0','Chat','messages-square','chatOpen')}${button('profiles',avatar(uid)+'<span class="sr">My profile</span>','','mobile')}</header>
  ${preview?'<div class="preview">'+button('profiles','Preview · Set up crew','user-plus')+'</div>':''}
  ${views[page]()}</main>`
  icons();landscape();if(typeof updateBadge==="function")updateBadge()
+ window.dispatchEvent(new Event('club-ready'))
 }
 function volume(w){return w.items.reduce((v,i)=>v+(i.unit==='kg'?i.weight*i.reps*i.sets:0),0)}
 function stat(i,c,label,value,unit,foot){return `<section class="stat"><div class="tile ${c}">${icon(i)}</div><div><small>${label}</small><strong>${value} <em>${unit}</em></strong><small>${foot}</small></div></section>`}
@@ -169,8 +170,12 @@ async function act(action){
  case 'playlist':editPlaylist();break
  case 'unlink':$('#spotify').value='';break
  case 'chat':openChat(i);break
+ case 'alerts':await alerts();break
+ case 'enablePush':await enablePush();break
+ case 'disablePush':await disablePush();await alerts();break
+ case 'testPush':await testPush();break
  case 'older':await updateThread(true);break
- case 'logout':await api('logout',{});dialog.close();location.replace('/');break
+ case 'logout':await disablePush();await api('logout',{});dialog.close();location.replace('/');break
  case 'access':await access($('#accessKey').value);break
  case 'profile':sign(i);break
  case 'install':if(installer){await installer.prompt();installer=null;dialog.close()}break

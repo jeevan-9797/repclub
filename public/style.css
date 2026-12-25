@@ -41,3 +41,10 @@ dialog .musicBar{padding:12px 0;gap:8px;border-width:1px 0;border-radius:0}
 @media(max-width:600px){.musicBar{padding:12px;gap:7px}.musicBar strong{font-size:13px}.musicBar a{font-size:12px}.musicBadge{width:32px;height:34px}.musicBar .outline{padding:9px}.musicBar small{font-size:11px}.chatOpen{padding:8px 10px;gap:5px;font-size:12px}.chatOpen svg{width:17px}.musicEdit{padding:3px}.avatar.mascot{font-size:21px}dialog:has(#thread){padding:16px}}
 @media(max-width:380px){.musicBadge{display:none}.musicBar .outline{font-size:11px}.identity{gap:6px}.identity .avatar{width:45px;height:45px}}
 .chatOpen.hasUnread:after{content:"";width:8px;height:8px;border-radius:50%;background:#42821f}
+#liveStatus{float:right;display:inline-flex;align-items:center;gap:5px;color:#467453}
+#liveStatus:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.bellButton{background:white;border:1px solid var(--line);width:42px;height:42px;position:relative;flex:none}
+.bellButton.enabled:after{content:"";width:8px;height:8px;border-radius:50%;background:#65b22c;border:2px solid white;position:absolute;right:5px;top:6px}
+.alertState{display:flex;gap:10px;align-items:center;font-weight:800;background:#eff6e6;border-radius:12px;padding:14px}
+@media(max-width:600px){header{gap:6px}.bellButton{width:36px;height:36px}.bellButton svg{width:17px}}
+@media(max-width:365px){header h1{font-size:19px}.chatOpen{padding-inline:7px}}

@@ -1,5 +1,8 @@
 import { get,put,del,head,issueSignedToken,presignUrl,BlobPreconditionFailedError } from '@vercel/blob'
 import {createHash,randomUUID} from 'node:crypto'
+import {waitUntil} from '@vercel/functions'
+import {setSubscription,publicKey,notify,deliver} from '../lib/push.js'
+import {publish,stream} from '../lib/live.js'
 const hash=s=>createHash('sha256').update(s).digest('hex')
 const file='club/state.json',access='private'
 const types=['image/jpeg','image/png','image/gif','image/webp','video/mp4','video/webm','video/quicktime']
@@ -24,6 +27,20 @@ function latest(data,uid){
   return [to,last&&last.user!==uid?last.id:null]
  }))
 }
+export function revision(data,uid){
+ const peers=data.users.filter(u=>u.id!==uid).map(u=>u.id)
+ return hash(JSON.stringify([0,...peers].map(to=>data.chats?.[conversation(data,uid,to)]?.at(-1)?.id)))
+}
+async function dispatch(data,uid,route,body){
+ const expired=await notify(data,uid,route,body)
+ if(!expired.length)return
+ const read=await get(file,{access,useCache:false})
+ const current=await new Response(read.stream).json()
+ current.devices=(current.devices||[]).filter(d=>!expired.includes(d.subscription.endpoint))
+ try{
+  await put(file,JSON.stringify(current),{access,contentType:'application/json',allowOverwrite:true,ifMatch:read.blob.etag,addRandomSuffix:false})
+ }catch(e){if(!(e instanceof BlobPreconditionFailedError))throw e}
+}
 export function messages(data,uid,to,before=Infinity){
  const room=conversation(data,uid,to)
  const list=data.chats?.[room]||[]
@@ -45,6 +62,10 @@ export async function change(data,uid,route,b){
  return
  }
  check(data.users.some(u=>u.id===uid),'Create your profile first.',403)
+ if(route==='subscription'){
+  setSubscription(data,uid,b)
+  return
+ }
  if(route==='delete'){
  const i=entries.findIndex(e=>e.id===b.id&&e.user===uid)
  check(i>=0,'Entry unavailable',404)
@@ -126,6 +147,20 @@ export default async function handler(req,res){
  }
  if(route==='state')return res.json(view(data,uid))
  if(req.headers['x-profile'])check(req.headers['x-profile']===String(uid),'Your profile changed. Reload RepClub.',409)
+ if(route.startsWith('live/')){
+  check(req.method==='GET'&&route==='live/'+uid&&data.users.some(user=>user.id===uid),'Invalid session',403)
+  return await stream(res,data,uid,read.blob.etag,revision)
+ }
+ if(route==='push-key'&&write){
+  const active=data.devices?.some(d=>d.user===uid&&d.subscription.endpoint===req.body.endpoint)
+  return res.json({key:await publicKey(),active:!!active})
+ }
+ if(route==='test-alert'&&write){
+  const device=data.devices?.find(d=>d.user===uid&&d.subscription.endpoint===req.body.endpoint)
+  check(device,'Enable notifications first.')
+  await deliver(device,{kind:'test',recipient:uid})
+  return res.json({ok:true})
+ }
  if(route==='messages'&&write)return res.json(messages(data,uid,req.body.to,req.body.before))
  if(route.startsWith('avatar/')){
  const member=data.users.find(u=>u.id===Number(route.split('/')[1]))
@@ -147,11 +182,16 @@ export default async function handler(req,res){
  try{
  await put(file,JSON.stringify(data),{access,contentType:'application/json',allowOverwrite:true,ifMatch:read.blob.etag,addRandomSuffix:false})
  }catch(err){if(err instanceof BlobPreconditionFailedError)continue;throw err}
+ if(route==='message')publish(data)
+ if(route==='message'||route==='post'){
+  waitUntil(dispatch(data,uid,route,req.body).catch(()=>console.error('Notification delivery unavailable')))
+ }
  if(remove)await del(remove).catch(()=>console.error('Media cleanup failed'))
  return res.json({ok:true})
  }
  check(false,'Another member saved at the same time. Try again.',409)
  }catch(e){
+ if(res.headersSent){res.end();return}
  if(!e.userStatus)console.error(e.name,e.message?.split('https')[0].slice(0,120))
  res.status(e.userStatus||500).json({error:e.userStatus?e.message:'Could not save. Try again.'})
  }

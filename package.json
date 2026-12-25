@@ -3,10 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node --check public/app.js && node --check api/index.js",
-    "test": "node test-vercel.mjs"
+    "build": "node --check public/app.js && node --check public/social.js && node --check public/alerts.js && node --check public/sw.js && node --check api/index.js",
+    "test": "node test-vercel.mjs && node test-live.mjs"
   },
   "dependencies": {
-    "@vercel/blob": "^3.0.1"
+    "@vercel/blob": "^3.0.1",
+    "@vercel/functions": "^4.0.8",
+    "web-push": "^4.0.0"
   }
 }

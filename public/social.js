@@ -44,7 +44,7 @@ async function previewPhoto(input){
   if(form.isConnected){input.value='';$('#portraitPreview').innerHTML=avatar(uid);throw Error('Choose a JPEG, PNG or WebP photo up to 20 MB.')}
  }finally{save.disabled=false}
 }
-let chatTimer,chatEpoch=0
+let chatTimer,chatEpoch=0,liveConnection
 function unread(to){
  const id=db.latest?.[to]
  try{return id&&localStorage.getItem('read-'+uid+'-'+to)!==id}catch{return false}
@@ -63,9 +63,36 @@ function rememberDraft(){
  if(input)drafts.set(input.dataset.thread,input.value)
 }
 function stopChat(){
+ liveConnection?.close()
+ liveConnection=null
  clearInterval(chatTimer)
  chatEpoch++
 }
+function startChat(){
+ if(!dialog.open||!$('#thread')||document.hidden||liveConnection)return
+ function fallback(){
+  if(!$('#liveStatus'))return
+  $('#liveStatus').textContent='Reconnecting…'
+  clearInterval(chatTimer)
+  chatTimer=setInterval(()=>{if(!document.hidden)updateThread().catch(showError)},4000)
+ }
+ if(!window.EventSource){fallback();return}
+ const source=liveConnection=new EventSource('/api/live/'+uid)
+ let revision=''
+ source.onmessage=e=>{
+  if(liveConnection!==source||!$('#liveStatus'))return
+  clearInterval(chatTimer)
+  $('#liveStatus').textContent='Live'
+  if(e.data!==revision){
+   revision=e.data
+   updateThread().catch(()=>{revision='';fallback()})
+  }
+ }
+ source.onerror=()=>{if(liveConnection===source)fallback()}
+}
+document.addEventListener('visibilitychange',()=>document.hidden?stopChat():startChat())
+window.addEventListener('pagehide',stopChat)
+window.addEventListener('pageshow',startChat)
 dialog.addEventListener('close',()=>{rememberDraft();stopChat()})
 function openChat(to){
  rememberDraft();stopChat()
@@ -75,8 +102,9 @@ function openChat(to){
  const key=uid+'-'+to
  const options=rooms.map(r=>'<option value="'+r.id+'" '+(r.id===to?'selected':'')+'>'+esc(r.name)+'</option>').join('')
  modal('Messages','<div class="recipient">'+(to?avatar(to):'<span class="avatar mascot">'+icon('users')+'</span>')+'<select id="room" aria-label="Conversation">'+options+'</select></div><small>'+(to?'Direct chat with '+esc(recipient.name):'Shared with all four crew members')+'</small><div id="thread" role="log" aria-live="polite"><p>Loading messages…</p></div><label class="sr" for="message">Message</label><input id="message" data-thread="'+key+'" required autocomplete="off" maxlength="1000" placeholder="'+esc(to?'Message '+recipient.name:'Message everyone')+'" value="'+esc(drafts.get(key)||'')+'">','chat','Send')
+ $('#form small').insertAdjacentHTML('beforeend','<span id="liveStatus">Connecting…</span>')
  updateThread(false,true).catch(showError)
- chatTimer=setInterval(()=>{if(!document.hidden)updateThread().catch(showError)},8000)
+ startChat()
 }
 function bubble(m){
  const mine=m.user===uid,from=users.find(u=>u.id===m.user)
