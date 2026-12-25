@@ -1,0 +1,225 @@
+const $=s=>document.querySelector(s),app=$('#app'),dialog=$('dialog')
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+const icon=n=>'<i data-lucide="'+n+'"></i>',icons=()=>lucide.createIcons()
+const avatar=id=>'<img class="avatar" alt="" src="/'+id+'.svg">'
+const button=(a,label,i='',cls='')=>'<button type="button" class="'+cls+'" data-action="'+a+'">'+(i?icon(i):'')+label+'</button>'
+const days=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']
+const iso=d=>new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)
+const dateAt=n=>{let d=new Date();d.setDate(d.getDate()+n);return iso(d)}
+const fmt=(s,options={month:'short',day:'numeric'})=>new Date(s+'T12:00').toLocaleDateString('en-US',options)
+const num=n=>n.toLocaleString('en-US',{maximumFractionDigits:2})
+let today,day,month,week,db,preview,uid,users,entries,workouts,plan,me,active,page='Dashboard',offset=0,metric='Volume',exercise='',selectedDay,draft,rows,profile,toastTimer
+const pages={'Dashboard':'layout-dashboard','My split':'calendar-days','Exercises':'dumbbell','Progress':'chart-no-axes-combined','Crew feed':'users','Challenges':'trophy'}
+const starter=[['Push day','Bench Press','Overhead Press','Incline Dumbbell Press','Lateral Raise','Triceps Pushdown'],['Pull day','Lat Pulldown','Barbell Row','Face Pull','Hammer Curl'],['Leg day','Squat','Leg Press','Romanian Deadlift','Leg Curl','Standing Calf Raise'],['Rest day'],['Upper body','Bench Press','Seated Cable Row','Dumbbell Shoulder Press','Bicep Curl'],['Lower body','Deadlift','Goblet Squat','Hip Thrust','Leg Extension'],['Rest day']].map(([title,...names])=>({title,names}))
+async function api(route,data){
+ const headers={'x-club':'1'}
+ let body=data?JSON.stringify(data):undefined
+ if(data instanceof FormData){
+  const file=data.get('file')
+  headers['x-caption']=encodeURIComponent(data.get('caption'))
+  headers['x-day']=today
+  headers['x-challenge']=data.get('challenge')?'1':'0'
+  body=file.size?file:undefined
+ }
+ let r=await fetch('/api/'+route,data?{method:'POST',headers,body}:{})
+ if(!r.headers.get('content-type')?.includes('application/json'))throw Error('Session expired or upload unavailable. Reload to sign in again.')
+ let b=await r.json();if(!r.ok)throw Error(b.error);return b
+}
+function toast(s){$('#toast').textContent=s;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').textContent='',3500)}
+function dates(){today=dateAt(0);day=(new Date().getDay()+6)%7;month=new Date().getMonth();week=days.map((_,i)=>dateAt(i-day+offset*7))}
+async function load(){
+ dates();db=await api('state');preview=false
+ ;({uid,users,entries}=db)
+ if(!uid){app.innerHTML='<div class="gate">'+brand()+'<h2>Join your crew</h2><p>Pick an available avatar. Your profile will stay linked to this account on every device.</p>'+profiles()+installHelp()+'</div>';icons();return}
+ me=users.find(u=>u.id===uid)
+ workouts=entries.filter(e=>e.kind==='workout').sort((a,b)=>b.date.localeCompare(a.date))
+ plan=entries.find(e=>e.kind==='plan')?.plan||structuredClone(starter)
+ active=me.days.includes(today)
+ render()
+}
+function streak(u){let i=u.days.includes(today)?0:1,start=i;while(u.days.includes(dateAt(-i)))i++;return i-start}
+function brand(){return '<div class="brand"><img src="/mark.svg">RepClub</div>'}
+function profiles(){
+ return [1,2,3,4].filter(id=>!users.some(u=>u.id===id)).map(id=>button('profile:'+id,avatar(id)+'Choose avatar '+id,'','member')).join('')||'<p>All four spots are taken. Sign in with your original account.</p>'
+}
+let installer
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installer=e;document.querySelectorAll('.install').forEach(b=>b.hidden=false)})
+function installHelp(){
+ const instructions=matchMedia('(display-mode: standalone)').matches||navigator.standalone?'<p>RepClub is installed.</p>':'<h3>Install on your phone</h3><p>On iPhone, open this page in Safari, tap Share, then Add to Home Screen. Keep Open as Web App on.</p><p>On Android, open the Chrome menu and choose Add to Home screen, then Install.</p><button type="button" class="primary install" data-action="install" '+(installer?'':'hidden')+'>Install RepClub</button>'
+ return instructions+'<p><a href="/signout-with-chatgpt?return_to=%2F" target="_top">Sign out</a></p>'
+}
+function go(name){page=name;offset=0;dates();render();window.scrollTo(0,0)}
+function render(){
+ const views={'Dashboard':dashboard,'My split':split,'Exercises':exercises,'Progress':progress,'Crew feed':feed,'Challenges':challenge}
+ app.innerHTML=`<aside>${brand()}<nav>${Object.entries(pages).map(([p,i])=>button('go:'+p,'<span>'+p+'</span>',i,p===page?'selected':'')).join('')}</nav>
+ <div class="bottom">${preview?button('profiles','Set up your crew','user-plus','setup'):button('profiles','Install & account','smartphone')}
+ ${button('profiles',avatar(uid)+'<span>'+esc(me.name)+'<small>'+(preview?'Preview mode':'My profile')+'</small></span>'+icon('chevrons-up-down'),'','member')}</div></aside>
+ <main><header><h1>${page}</h1><div class="date">${icon('calendar-days')}${fmt(today,{weekday:'long',month:'long',day:'numeric'})}</div>${button('profiles',avatar(uid),'','mobile')}</header>
+ ${preview?'<div class="preview">'+button('profiles','Preview · Set up crew','user-plus')+'</div>':''}
+ ${views[page]()}</main>`
+ icons();landscape()
+}
+function volume(w){return w.items.reduce((v,i)=>v+(i.unit==='kg'?i.weight*i.reps*i.sets:0),0)}
+function stat(i,c,label,value,unit,foot){return `<section class="stat"><div class="tile ${c}">${icon(i)}</div><div><small>${label}</small><strong>${value} <em>${unit}</em></strong><small>${foot}</small></div></section>`}
+function dashboard(){
+ let d=plan[day],ws=workouts.filter(w=>week.includes(w.date)),s=streak(me)
+ return `<div class="hero"><canvas width="2200" height="520"></canvas><div class="copy"><div class="eyebrow"><b></b> TODAY’S WORKOUT</div>
+ <h2>${esc(d.title||'Rest day')}</h2><p>${d.names.length?d.names.length+' exercises':'Recovery'} <span>•</span> ${days[day]} ${button('go:My split','View split','arrow-up-right','link')}</p>
+ <div class="actions">${button('workout','Log workout','plus','primary')}${button('check',active?'Checked in':'Gym check-in',active?'check-check':'map-pin','glass')}</div></div></div>
+ <div class="stats">${stat('flame','orange','Current streak',s,s===1?'day':'days',active?'Active today':'Check in today')}${stat('dumbbell','violet','Workouts',ws.length,'','This week')}${stat('weight','blue','Total volume',num(ws.reduce((v,w)=>v+volume(w),0)),'kg','This week')}</div>
+ <div class="grid"><section><div class="line"><h2>Weekly activity</h2>${button('go:Progress','Progress','arrow-up-right','link')}</div>${chart()}</section>
+ <section><div class="line"><h2>My crew</h2>${button('go:Crew feed','Feed','arrow-up-right','link')}</div>${crew()}</section></div>
+ ${challengeCard()}`
+}
+function crew(){return [1,2,3,4].map(id=>{let u=users.find(u=>u.id===id);return `<div class="person">${avatar(id)}<div>${esc(u?.name||'Open spot')} ${id===uid?'<small>(You)</small>':''}<small class="status ${u?.days.includes(today)?'yes':''}">${!u?'Available at sign-in':u.days.includes(today)?'Checked in':'Not checked in'}</small></div>${u?'<b>'+icon('flame')+streak(u)+'</b>':''}</div>`}).join('')}
+function chart(){
+ const data=week.map(d=>workouts.filter(w=>w.date===d).reduce((v,w)=>v+(metric==='Volume'?volume(w):1),0))
+ const max=Math.max(...data,4),step=Math.pow(10,Math.floor(Math.log10(max/4))),cap=Math.ceil(max/(4*step))*4*step
+ return `<div class="line sub"><small>${metric==='Volume'?'Volume (kg)':'Workouts'}</small><small>${fmt(week[0])} – ${fmt(week[6])}</small></div>
+ <div class="chart">${[0,1,2,3,4].map(i=>'<div class="rule" style="bottom:'+i*25+'%"><small>'+num(cap*i/4)+'</small></div>').join('')}${data.map((n,i)=>`<div class="bar"><div style="height:${100*n/cap}%" tabindex="0" aria-label="${days[i]} ${num(n)}" data-value="${num(n)}"></div><small class="${week[i]===today?'now':''}">${days[i].slice(0,3)}</small></div>`).join('')}</div>`
+}
+function challengeCard(){
+ const [title,desc]=challenges[month]
+ return `<section class="challenge line"><div class="tile">${icon('trophy')}</div><div><small>${fmt(today,{month:'long'})} 1–7 · Monthly challenge</small><h2>${title}</h2></div>${button('go:Challenges','View challenge','arrow-right','link')}</section>`
+}
+function challenge(){
+ const current=new Date().getDate()<=7
+ return challengeCard()+`<section><h2>${challenges[month][1]}</h2><p>Share a challenge post each day from the 1st through the 7th. Each day counts once per person.</p>${current?button('challenge','Share check-in','plus','primary'):'<p>This month’s challenge has ended.</p>'}
+ ${users.map(u=>{let dates=new Set(entries.filter(e=>e.user===u.id&&e.challenge&&e.day.startsWith(today.slice(0,7))).map(e=>e.day));return '<div class="person">'+avatar(u.id)+esc(u.name)+'<b>'+dates.size+' / 7</b></div>'}).join('')}</section><section><h2>Up next · ${fmt(iso(new Date(new Date().getFullYear(),month+1,1)),{month:'long'})} 1–7</h2><h3>${challenges[(month+1)%12][0]}</h3>${challenges[(month+1)%12][1]}</section>`
+}
+function split(){return `<div class="line"><p>Your personal weekly plan repeats every Monday. Edit any day to make it yours.</p>${button('workout','Log workout','plus','primary')}</div>
+ ${plan.map((d,i)=>`<section class="line"><div><small>${days[i]}${day===i?' · Today':''}</small><h2>${esc(d.title)}</h2><p>${d.names.map(esc).join(' · ')||'No exercises planned'}</p></div>${button('edit:'+i,'Edit','pencil','outline')}</section>`).join('')}`}
+function catalog(){return [...library,...Array.from(new Set([...workouts.flatMap(w=>w.items.map(i=>i.name)),...plan.flatMap(d=>d.names)])).filter(n=>!library.some(i=>i.name===n)).map(name=>({name,group:'Custom',unit:workouts.flatMap(w=>w.items).find(i=>i.name===name)?.unit||'kg'}))]}
+function exercises(){return `<div class="line"><input id="search" placeholder="Search exercises…" aria-label="Search exercises"><select id="filter" aria-label="Muscle group"><option>All groups</option>${Object.keys(groups).concat('Custom').map(g=>'<option>'+g+'</option>').join('')}</select>${button('custom','Custom','plus','primary')}</div><section id="results">${results()}</section>`}
+function results(q='',group='All groups'){return catalog().filter(i=>(group==='All groups'||group===i.group)&&i.name.toLowerCase().includes(q.toLowerCase())).map(i=>`<div class="person"><div><b>${esc(i.name)}</b><small>${i.group}</small></div>${button('history:'+esc(i.name),'','chart-spline','push')}${button('log:'+esc(i.name),'Log','plus','outline')}</div>`).join('')||'No matches. Add a custom exercise.'}
+function history(ws){return ws.map(w=>`<div class="record"><div class="line"><b>${fmt(w.date,{weekday:'short',month:'short',day:'numeric',year:'numeric'})}</b>${button('delete:'+w.id,'','trash-2')}</div>${w.items.filter(i=>!exercise||i.name===exercise).map(i=>'<p>'+esc(i.name)+' · '+(i.unit==='kg'?i.sets+' × '+i.reps+' reps · '+i.weight+' kg':i.weight+' min')+'</p>').join('')}</div>`).join('')||'<p>No sessions logged yet.</p>'}
+let diary=''
+function progress(){
+ const ws=workouts.filter(w=>(!diary||w.date===diary)&&(!exercise||w.items.some(i=>i.name===exercise))),items=ws.flatMap(w=>w.items.filter(i=>i.name===exercise))
+ return `<section><div class="line">${button('prev','','chevron-left','outline')}<select id="metric"><option>Volume</option><option ${metric==='Workouts'?'selected':''}>Workouts</option></select>${offset?button('next','','chevron-right','outline'):'<span></span>'}</div>${chart()}</section>
+ <section><div class="line"><h2>Workout history</h2>${button('workout','Log workout','plus','primary')}</div><select id="exercise"><option value="">All exercises</option>${catalog().map(i=>'<option '+(exercise===i.name?'selected':'')+'>'+esc(i.name)+'</option>').join('')}</select>
+ <div class="line diary"><input id="diary" type="date" aria-label="Filter history by date" max="${today}" value="${diary}">${button('all','All dates','calendar-days','outline')}</div>
+ ${diary?'<p>'+fmt(diary)+' · '+(me.days.includes(diary)?'Checked in':'No check-in')+'</p>':''}
+ ${['kg','min'].map(unit=>{const list=items.filter(i=>i.unit===unit);return list.length?'<h3>Best · '+Math.max(...list.map(i=>i.weight))+' '+unit+' · '+list.length+' entries</h3>':''}).join('')}${history(ws)}</section>`
+}
+function feed(){
+ return '<div class="line"><p>Only your four members can see posts.</p>'+button('post','Share progress','camera','primary')+'</div>'+entries.filter(e=>e.kind==='post').map(e=>{
+ const url='/api/media/'+e.id
+ return `<section class="post"><div class="person">${avatar(e.user)}<div>${esc(users.find(u=>u.id===e.user)?.name)}<small>${new Date(e.created).toLocaleString()}${e.challenge?' · Monthly challenge':''}</small></div>${e.user===uid?button('delete:'+e.id,'','trash-2','push'):''}</div><p>${esc(e.caption)}</p>${e.mime?.startsWith('video')?'<video controls playsinline preload="metadata" src="'+url+'"></video>':e.mime?'<img loading="lazy" alt="Progress update" src="'+url+'">':''}</section>`
+ }).join('')+(!entries.some(e=>e.kind==='post')?'<section>Share the first photo or video with your crew.</section>':'')
+}
+function modal(title,html,action='',submit='Save'){
+ dialog.innerHTML=`<form id="form" data-kind="${action}"><div class="line"><h2>${title}</h2>${button('close','','x')}</div>${html}<div id="error" role="alert"></div>${action?'<button class="primary confirm">'+submit+'</button>':''}</form>`
+ icons();if(!dialog.open)dialog.showModal()
+}
+function options(){return '<datalist id="names">'+catalog().map(i=>'<option value="'+esc(i.name)+'">').join('')+'</datalist>'}
+function editDay(){
+ modal('Edit '+days[selectedDay],`<label>Session name<input required id="title" maxlength="35" value="${esc(draft.title)}"></label><p>Use one exercise per line. Leave empty for a rest day.</p><div class="line"><input id="pick" list="names" placeholder="Find or type an exercise" maxlength="55">${button('append','Add','plus','outline')}</div>${options()}<textarea rows="7" id="moves" placeholder="Bench Press">${esc(draft.names.join('\n'))}</textarea>`,'plan','Save split')
+}
+function previous(name){return workouts.flatMap(w=>w.items).find(i=>i.name===name)}
+function newRow(name){
+ const last=previous(name),unit=last?.unit||catalog().find(i=>i.name===name)?.unit||'kg'
+ return {name,sets:1,reps:'',weight:'',unit}
+}
+function fields(i,r){
+ const last=previous(r.name)
+ return `<div class="line"><input required maxlength="55" placeholder="Exercise" list="names" aria-label="Exercise" value="${esc(r.name)}" data-field="name">${button('remove:'+i,'','x')}</div>
+ <small>${last?'Last time · '+(last.unit==='kg'?last.sets+' × '+last.reps+' reps · '+last.weight+' kg':last.weight+' min'):'No previous entry'}</small>
+ <div class="numbers"><label>Track<select data-field="unit"><option>kg</option><option ${r.unit==='min'?'selected':''}>min</option></select></label>
+ ${(r.unit==='kg'?['sets','reps','weight']:['weight']).map(k=>`<label>${k==='weight'?r.unit:k}<input type="number" required data-field="${k}" min="${k==='weight'?(r.unit==='kg'?0:0.01):1}" max="10000" step="${k==='weight'?'0.01':1}" value="${esc(r[k])}" placeholder="${k==='weight'&&r.unit==='kg'?'0':'–'}"></label>`).join('')}</div>
+ ${r.unit==='kg'?button('set:'+i,'Add different set','plus','link'):''}`
+}
+function drawRows(){$('#rows').innerHTML=rows.map((r,i)=>'<div class="entry" data-index="'+i+'">'+fields(i,r)+'</div>').join('');icons()}
+function log(names){
+ rows=(names.length?names:['']).map(newRow)
+ modal('Log workout',`<label>Workout date<input type="date" id="date" required max="${today}" value="${today}"></label><p>Use 0 kg for bodyweight. Remove any skipped exercises.</p><div id="rows"></div>${options()}${button('row','Add exercise','plus','outline')}`,'workout','Save workout');drawRows()
+}
+function showProfiles(){modal(esc(me.name),avatar(uid)+installHelp())}
+function sign(id){
+ profile=id
+ modal('Create your profile',avatar(id)+'<label>Your name<input required name="name" maxlength="22"></label><p>You’ll get an editable weekly split. Your crew sees activity dates, streaks and shared posts. Exercises and weights stay private.</p>','login','Join RepClub')
+}
+let deleting,afterLogin=''
+async function act(action){
+ const [a,...parts]=action.split(':'),arg=parts.join(':'),i=Number(arg)
+ if(preview&&['edit','check','workout','log','custom','post','challenge','delete'].includes(a)){
+ afterLogin=a==='delete'?'':action;return showProfiles()
+ }
+ switch(a){
+ case 'close':dialog.close();break
+ case 'go':diary='';exercise='';metric='Volume';go(arg);break
+ case 'all':diary='';render();break
+ case 'profiles':afterLogin='';showProfiles();break
+ case 'profile':sign(i);break
+ case 'install':if(installer){await installer.prompt();installer=null;dialog.close()}break
+ case 'prev':case 'next':offset+=a==='prev'?-1:1;dates();render();break
+ case 'history':diary='';exercise=arg;go('Progress');break
+ case 'edit':selectedDay=i;draft=structuredClone(plan[i]);editDay();break
+ case 'append':{let input=$('#pick');if(input.value.trim())$('#moves').value=[$('#moves').value.trim(),input.value.trim()].filter(Boolean).join('\n');input.value='';input.focus();break}
+ case 'workout':{
+ const date=page==='Progress'&&diary||today
+ log(plan[(new Date(date+'T12:00').getDay()+6)%7].names);$('#date').value=date;break
+ }
+ case 'custom':log([]);break
+ case 'log':log([arg]);break
+ case 'row':rows.push(newRow(''));drawRows();dialog.querySelector('.entry:last-child input').focus();break
+ case 'set':rows.splice(i+1,0,{...rows[i],sets:1});drawRows();break
+ case 'remove':rows.splice(i,1);drawRows();break
+ case 'check':if(active)return toast('Already checked in today');await api('checkin',{date:today});await load();toast('Checked in for today!');break
+ case 'post':case 'challenge':modal('Share with your crew',`<label>Photo or video · up to 100 MB<input name="file" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"></label><textarea name="caption" maxlength="600" rows="4" placeholder="How did today go?"></textarea>${new Date().getDate()<=7?'<label><input type="checkbox" name="challenge" '+(a==='challenge'?'checked':'')+'> '+challenges[month][0]+' · '+challenges[month][1]+'</label>':''}`,'post','Share progress');break
+ case 'delete':deleting=i;modal('Delete '+(page==='Progress'?'entire workout':'post')+'?','<p>This cannot be undone.</p>','delete','Delete');break
+ }
+}
+function showError(e){if(dialog.open)$('#error').textContent=e.message;else toast(e.message)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(b)act(b.dataset.action).catch(showError)})
+document.addEventListener('input',e=>{
+ let el=e.target,k=el.dataset.field
+ if(el.id==='search'||el.id==='filter'){$('#results').innerHTML=results($('#search').value,$('#filter').value);icons()}
+ if(k){let i=+el.closest('.entry').dataset.index;rows[i][k]=el.value;if(k==='unit')drawRows()}
+})
+document.addEventListener('change',e=>{
+ const el=e.target
+ if(el.id==='diary'&&el.validity.valid){diary=el.value;render()}
+ if(el.id==='exercise'){exercise=el.value;render()}
+ if(el.id==='metric'){metric=el.value;render()}
+ if(el.dataset.field==='name'){
+ let entry=el.closest('.entry'),i=+entry.dataset.index
+ rows[i]=newRow(el.value.trim());entry.innerHTML=fields(i,rows[i]);icons()
+ }
+})
+dialog.addEventListener('submit',async e=>{
+ e.preventDefault()
+ const form=e.target,kind=form.dataset.kind,fd=new FormData(form),save=form.querySelector('.confirm')
+ if(!kind||save.disabled)return
+ save.disabled=true
+ try{
+ let body
+ if(kind==='login'){body={id:profile,...Object.fromEntries(fd)};exercise='';diary='';offset=0}
+ if(kind==='delete')body={id:deleting}
+ if(kind==='plan'){
+ let updated=structuredClone(plan),names=($('#moves').value+'\n'+$('#pick').value).split('\n').map(n=>n.trim()).filter(Boolean)
+ if(names.length>40||names.some(n=>n.length>55))throw Error('Use up to 40 exercises, each up to 55 characters.')
+ updated[selectedDay]={title:$('#title').value.trim()||'Rest day',names};body={plan:updated}
+ }
+ if(kind==='workout'){
+ if(!rows.length)throw Error('Add an exercise first.')
+ body={date:$('#date').value,items:rows.map(r=>({...r,name:r.name.trim(),sets:r.unit==='min'?1:+r.sets,reps:r.unit==='min'?1:+r.reps,weight:+r.weight}))}
+ }
+ if(kind==='post'){if(fd.get('file').size>100000000)throw Error('Please select a file under 100 MB.');body=fd}
+ await api(kind,body)
+ dialog.close()
+ if(kind==='post')page='Crew feed'
+ await load()
+ toast(({login:'Welcome to RepClub!',post:'Shared with your crew',delete:'Deleted',workout:'Workout saved',plan:'Split saved'})[kind])
+ if(kind==='login'&&afterLogin){const action=afterLogin;afterLogin='';await act(action)}
+ }catch(err){showError(err)}finally{save.disabled=false}
+})
+async function refresh(){
+ if(dialog.open||document.hidden||[...document.querySelectorAll('video')].some(v=>!v.paused))return
+ const next=await api('state')
+ if(dateAt(0)!==today||JSON.stringify(next)!==JSON.stringify(db))await load()
+}
+document.addEventListener('visibilitychange',()=>refresh().catch(showError))
+setInterval(()=>refresh().catch(()=>{}),30000)
+load().catch(e=>app.textContent=e.message)
+
