@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {EventEmitter} from 'node:events'
 import * as webpush from 'web-push'
 import {randomBytes} from 'node:crypto'
-import {change,revision,view} from './api/index.js'
+import handler,{change,revision,view,remind} from './api/index.js'
 import {stream,publish} from './lib/live.js'
 import {notify,targets} from './lib/push.js'
 
@@ -38,6 +38,33 @@ for(const endpoint of ['https://wrong.example/x','https://fcm.googleapis.com.inv
  await assert.rejects(change(data,1,'subscription',{subscription:{...data.devices[0].subscription,endpoint}}))
 }
 assert.deepEqual(targets(data,1,'checkin',{}),[])
+const day='2026-12-31'
+const alerts=[]
+await notify(data,1,'challenge',{start:day,title:'Private'},async(d,p)=>alerts.push(p))
+assert.deepEqual(alerts,[1,2,3,4].map(recipient=>({kind:'challenge',recipient,month:'2026-12'})))
+assert.deepEqual(targets(data,1,'challenge',{id:1}),[])
+const crew=structuredClone(data)
+const due=()=>targets(crew,0,'reminder',{day}).map(d=>d.user)
+crew.entries.push({kind:'challenge',id:7,start:'2027-01-01',end:'2027-01-07'},
+ {kind:'challenge',id:8,start:'2026-12-24',end:'2026-12-30'})
+assert.deepEqual(due(),[])
+crew.entries.push({kind:'challenge',id:9,start:day,end:'2027-01-06'},
+ {kind:'challenge',id:10,start:'2026-12-25',end:day},
+ {kind:'post',user:1,challengeId:9,day},{kind:'post',user:1,challengeId:10,day},
+ {kind:'post',user:2,challengeId:9,day},{kind:'post',user:2,challengeId:10,day:'2026-12-30'})
+assert.deepEqual(due(),[2,3,4])
+const reminders=[]
+const run=()=>remind(day,async()=>({stream:JSON.stringify(crew),blob:{etag:'a'}}),
+ async next=>Object.assign(crew,next),
+ (...args)=>notify(...args,async(d,p)=>reminders.push(p)))
+await run()
+await run()
+assert.deepEqual(reminders,[2,3,4].map(recipient=>({kind:'reminder',recipient})))
+let status
+await handler({url:'/api/challenge-reminders',method:'GET',headers:{}},
+ {setHeader(){},status(code){status=code;return this},json(){}})
+assert.equal(status,401)
+console.log('All-member challenge alerts, scheduled reminder targeting, deduplication and cron authorization passed.')
 for(const [route,to,recipients] of [['message',2,[2]],['message',0,[2,3,4]],['post',undefined,[2,3,4]]]){
  const sent=[]
  const expired=await notify(data,1,route,{to,text:'secret',caption:'secret'},async(device,payload)=>{

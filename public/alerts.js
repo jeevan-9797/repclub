@@ -35,7 +35,7 @@ async function alerts(){
  applicationKey=Uint8Array.from(atob(status.key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))
  const enabled=status.active&&Notification.permission==='granted'
  markAlerts(enabled)
- const details='<p>Get alerts on this device for direct messages, crew chat and shared progress posts. Message text and photos stay out of notifications.</p>'
+ const details='<p>Get alerts for messages, progress posts and new challenges, including ones you create. Message text and photos stay private.</p><p>Between 6:30 and 7:30 PM IST, get one reminder if you still have a challenge check-in left today.</p>'
  const actions=enabled?button('testPush','Send me a test alert','send','primary')+button('disablePush','Turn off on this device','bell-off','outline'):
  Notification.permission==='denied'?'<p>Notifications are blocked. Allow notifications for RepClub in your device or browser settings, then reopen this panel.</p>':
  button('enablePush','Enable notifications','bell','primary')
@@ -77,11 +77,15 @@ let pendingNotice=location.hash.startsWith('#notice=')?location.hash:''
 if(pendingNotice)window.history.replaceState(null,'','/')
 function openNotice(){
  if(!uid||!pendingNotice)return
- const match=pendingNotice.match(/^#notice=([1-4])-(feed|alerts|chat-([0-4]))$/)
+ const match=pendingNotice.match(/^#notice=([1-4])-(feed|alerts|chat-([0-4])|challenges(?:-(\d{4}-\d{2}))?)$/)
  pendingNotice=''
  if(!match||Number(match[1])!==uid)return toast('Open the profile that received this notification.')
- if(dialog.open&&!$('#thread'))return toast('Finish your current edit, then check Chat or Crew feed.')
- if(match[2]==='feed'){
+ if(dialog.open&&!$('#thread'))return toast('Finish your current edit before opening this notification.')
+ if(match[2].startsWith('challenges')){
+  if(dialog.open)dialog.close()
+  go('Challenges')
+  if(match[4]){selectedMonth=match[4];render()}
+ }else if(match[2]==='feed'){
   if(dialog.open)dialog.close()
   go('Crew feed')
   refresh().catch(showError)
@@ -112,6 +116,7 @@ function syncAlerts(){
 navigator.serviceWorker?.addEventListener('message',event=>{
  if(event.data?.notice){pendingNotice=event.data.notice;openNotice()}
  if(event.data?.kind==='feed'&&page==='Crew feed')refresh().catch(showError)
+ if(['challenge','reminder'].includes(event.data?.kind)&&['Dashboard','Challenges'].includes(page))refresh().catch(showError)
  if(['direct','group'].includes(event.data?.kind)){
   if(dialog.open&&$('#thread'))updateThread().catch(showError)
   else if(!dialog.open)refresh().catch(showError)

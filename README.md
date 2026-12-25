@@ -8,6 +8,8 @@ Check in from Challenges or select an active challenge when posting in Crew feed
 
 ## Installation
 
+Enable phone notifications using the bell on each device. New challenges alert all subscribed members, including the creator. Vercel Cron calls `/api/challenge-reminders` daily during the 13:00 UTC hour (6:30–7:30 PM IST). Set a private `CRON_SECRET` in production before deployment. One reminder covers all outstanding challenge check-ins for that day in India.
+
 Private four-person fitness tracker hosted on Vercel. Open your individual link in Safari or Chrome. Choose Add to Home Screen to install. If the app opens on the sign-in screen, paste your same personal link. Internet access is required.
 
 Each private link grants full access to one account. Share only with the designated person. Signing out clears the cookie on that browser. To revoke a link, replace its hash in the private store using a conditional write. Never commit links, credentials or member data.

@@ -1,7 +1,7 @@
 import { get,put,del,head,issueSignedToken,presignUrl,BlobPreconditionFailedError } from '@vercel/blob'
 import {createHash,randomUUID} from 'node:crypto'
 import {waitUntil} from '@vercel/functions'
-import {setSubscription,publicKey,notify,deliver} from '../lib/push.js'
+import {setSubscription,publicKey,notify,deliver,targets} from '../lib/push.js'
 import {publish,stream,readState} from '../lib/live.js'
 const hash=s=>createHash('sha256').update(s).digest('hex')
 const file='club/state.json',access='private'
@@ -171,12 +171,31 @@ export async function change(data,uid,route,b){
  add('post',{caption:caption||(!media?'Daily goal completed!':''),challengeId,media,mime,day:b.day})
  }else check(false)
 }
+export async function remind(day,read=readState,save=writeState,send=dispatch){
+ for(let attempt=0;attempt<7;attempt++){
+  const snapshot=await read()
+  const data=await new Response(snapshot.stream).json()
+  if(data.lastReminder===day||!targets(data,0,'reminder',{day}).length)return
+  // Claim today's run before delivery so overlapping cron calls cannot send twice.
+  data.lastReminder=day
+  try{await save(data,snapshot.blob.etag)}
+  catch(err){if(err instanceof BlobPreconditionFailedError)continue;throw err}
+  return send(data,0,'reminder',{day})
+ }
+ check(false,'Reminder scheduling conflict',503)
+}
 export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store')
  try{
  const u=new URL(req.url,'https://app.local')
  const route=u.pathname.startsWith('/api/')?u.pathname.slice(5):u.searchParams.get('route')||req.query.route
  const write=req.method==='POST'
+ if(route==='challenge-reminders'){
+  const secret=process.env.CRON_SECRET?.trim()
+  check(req.method==='GET'&&secret&&req.headers.authorization==='Bearer '+secret,'Unauthorized',401)
+  await remind(challengeDay(-330))
+  return res.json({ok:true})
+ }
  check(!write||req.headers['x-club']==='1','Invalid request',403)
  if(write&&route==='logout'){
  res.setHeader('Set-Cookie','__Host-club=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0')
@@ -249,7 +268,7 @@ export default async function handler(req,res){
  await writeState(data,read.blob.etag)
  }catch(err){if(err instanceof BlobPreconditionFailedError)continue;throw err}
  if(route==='message')publish(data)
- if(route==='message'||route==='post'){
+ if(route==='message'||route==='post'||(route==='challenge'&&req.body.id==null)){
   waitUntil(dispatch(data,uid,route,req.body).catch(()=>console.error('Notification delivery unavailable')))
  }
  if(remove)await del(remove).catch(()=>console.error('Media cleanup failed'))

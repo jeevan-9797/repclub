@@ -1,6 +1,7 @@
 {
   "buildCommand": "",
   "outputDirectory": "public",
+  "crons": [{"path":"/api/challenge-reminders","schedule":"0 13 * * *"}],
   "functions": {"api/index.js":{"maxDuration":60}},
   "regions": [
     "bom1"
