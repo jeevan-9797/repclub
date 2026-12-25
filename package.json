@@ -1,1 +1,12 @@
-{"name":"repclub","private":true,"type":"module","scripts":{"build":"node build.mjs","test":"node test.mjs"},"dependencies":{"@vercel/blob":"^3.0.1"}}
+{
+  "name": "repclub",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node --check public/app.js && node --check api/index.js",
+    "test": "node test-vercel.mjs"
+  },
+  "dependencies": {
+    "@vercel/blob": "^3.0.1"
+  }
+}

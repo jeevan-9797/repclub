@@ -8,3 +8,8 @@ node_modules/
 private-links*
 .vercel
 .env*
+worker.js
+build.mjs
+test.mjs
+drizzle/
+.openai/

@@ -77,14 +77,6 @@ export default async function handler(req,res){
  const uid=data.keys.indexOf(hash(credential))+1
  if(!uid&&route==='state')return res.json({locked:true})
  check(uid,'Invalid sign-in link.',401)
- if(route==='verify-icon'&&write&&uid===1){
- const path='media/1/2d56de68-bb2f-4a7f-9705-1fa08a03d809'
- const info=await head(path)
- const r=await fetch(await sign(path,'get'))
- check(r.ok&&info.pathname===path&&info.contentType==='image/png'&&(await r.arrayBuffer()).byteLength===2997,'Media test failed')
- await del(path)
- return res.json({verified:true})
- }
  if(route==='access'&&write){
  res.setHeader('Set-Cookie','__Host-club='+credential+'; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000')
  return res.json({ok:true})
