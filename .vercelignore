@@ -1,0 +1,9 @@
+private-links*
+.env*
+.openai
+drizzle
+dist
+worker.js
+test.mjs
+build.mjs
+

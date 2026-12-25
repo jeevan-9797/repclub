@@ -1,1 +1,1 @@
-{"name":"repclub","private":true,"type":"module","scripts":{"build":"node build.mjs","test":"node test.mjs"}}
+{"name":"repclub","private":true,"type":"module","scripts":{"build":"node build.mjs","test":"node test.mjs"},"dependencies":{"@vercel/blob":"^3.0.1"}}

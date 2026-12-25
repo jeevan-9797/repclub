@@ -12,15 +12,19 @@ let today,day,month,week,db,preview,uid,users,entries,workouts,plan,me,active,pa
 const pages={'Dashboard':'layout-dashboard','My split':'calendar-days','Exercises':'dumbbell','Progress':'chart-no-axes-combined','Crew feed':'users','Challenges':'trophy'}
 const starter=[['Push day','Bench Press','Overhead Press','Incline Dumbbell Press','Lateral Raise','Triceps Pushdown'],['Pull day','Lat Pulldown','Barbell Row','Face Pull','Hammer Curl'],['Leg day','Squat','Leg Press','Romanian Deadlift','Leg Curl','Standing Calf Raise'],['Rest day'],['Upper body','Bench Press','Seated Cable Row','Dumbbell Shoulder Press','Bicep Curl'],['Lower body','Deadlift','Goblet Squat','Hip Thrust','Leg Extension'],['Rest day']].map(([title,...names])=>({title,names}))
 async function api(route,data){
- const headers={'x-club':'1'}
- let body=data?JSON.stringify(data):undefined
+ const headers={'x-club':'1','content-type':'application/json'}
  if(data instanceof FormData){
   const file=data.get('file')
-  headers['x-caption']=encodeURIComponent(data.get('caption'))
-  headers['x-day']=today
-  headers['x-challenge']=data.get('challenge')?'1':'0'
-  body=file.size?file:undefined
+  let media=null
+  if(file.size){
+   const upload=await api('upload',{mime:file.type})
+   const result=await fetch(upload.url,{method:'PUT',headers:{'content-type':file.type},body:file})
+   if(!result.ok)throw Error('Upload failed. Please try again.')
+   media=upload.media
+  }
+  data={media,caption:data.get('caption'),day:today,challenge:data.get('challenge')==='on'}
  }
+ const body=JSON.stringify(data)
  let r=await fetch('/api/'+route,data?{method:'POST',headers,body}:{})
  if(!r.headers.get('content-type')?.includes('application/json'))throw Error('Session expired or upload unavailable. Reload to sign in again.')
  let b=await r.json();if(!r.ok)throw Error(b.error);return b
@@ -29,8 +33,13 @@ function toast(s){$('#toast').textContent=s;clearTimeout(toastTimer);toastTimer=
 function dates(){today=dateAt(0);day=(new Date().getDay()+6)%7;month=new Date().getMonth();week=days.map((_,i)=>dateAt(i-day+offset*7))}
 async function load(){
  dates();db=await api('state');preview=false
+ if(db.locked){
+  uid=null
+  app.innerHTML='<div class="gate">'+brand()+'<h2>Private crew</h2><p>Open your personal invitation or paste your full sign-in link below. Keep it private. It opens your account on any device.</p><label>Personal link<input id="accessKey" type="password" autocomplete="off" placeholder="Paste your link"></label>'+button('access','Sign in','lock','primary confirm')+installHelp()+'</div>'
+  icons();return
+ }
  ;({uid,users,entries}=db)
- if(!uid){app.innerHTML='<div class="gate">'+brand()+'<h2>Join your crew</h2><p>Pick an available avatar. Your profile will stay linked to this account on every device.</p>'+profiles()+installHelp()+'</div>';icons();return}
+ if(!uid){app.innerHTML='<div class="gate">'+brand()+'<h2>Join your crew</h2><p>Your spot is reserved. Tap your avatar to add your name.</p>'+profiles()+installHelp()+'</div>';icons();return}
  me=users.find(u=>u.id===uid)
  workouts=entries.filter(e=>e.kind==='workout').sort((a,b)=>b.date.localeCompare(a.date))
  plan=entries.find(e=>e.kind==='plan')?.plan||structuredClone(starter)
@@ -40,13 +49,13 @@ async function load(){
 function streak(u){let i=u.days.includes(today)?0:1,start=i;while(u.days.includes(dateAt(-i)))i++;return i-start}
 function brand(){return '<div class="brand"><img src="/mark.svg">RepClub</div>'}
 function profiles(){
- return [1,2,3,4].filter(id=>!users.some(u=>u.id===id)).map(id=>button('profile:'+id,avatar(id)+'Choose avatar '+id,'','member')).join('')||'<p>All four spots are taken. Sign in with your original account.</p>'
+ return button('profile:'+db.slot,avatar(db.slot)+'Set up my profile','','member')
 }
 let installer
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installer=e;document.querySelectorAll('.install').forEach(b=>b.hidden=false)})
 function installHelp(){
  const instructions=matchMedia('(display-mode: standalone)').matches||navigator.standalone?'<p>RepClub is installed.</p>':'<h3>Install on your phone</h3><p>On iPhone, open this page in Safari, tap Share, then Add to Home Screen. Keep Open as Web App on.</p><p>On Android, open the Chrome menu and choose Add to Home screen, then Install.</p><button type="button" class="primary install" data-action="install" '+(installer?'':'hidden')+'>Install RepClub</button>'
- return instructions+'<p><a href="/signout-with-chatgpt?return_to=%2F" target="_top">Sign out</a></p>'
+ return instructions+(db.locked?'':button('logout','Sign out','log-out','outline'))
 }
 function go(name){page=name;offset=0;dates();render();window.scrollTo(0,0)}
 function render(){
@@ -150,6 +159,8 @@ async function act(action){
  case 'go':diary='';exercise='';metric='Volume';go(arg);break
  case 'all':diary='';render();break
  case 'profiles':afterLogin='';showProfiles();break
+ case 'logout':await api('logout',{});dialog.close();location.replace('/');break
+ case 'access':await access($('#accessKey').value);break
  case 'profile':sign(i);break
  case 'install':if(installer){await installer.prompt();installer=null;dialog.close()}break
  case 'prev':case 'next':offset+=a==='prev'?-1:1;dates();render();break
@@ -220,6 +231,15 @@ async function refresh(){
  if(dateAt(0)!==today||JSON.stringify(next)!==JSON.stringify(db))await load()
 }
 document.addEventListener('visibilitychange',()=>refresh().catch(showError))
-setInterval(()=>refresh().catch(()=>{}),30000)
-load().catch(e=>app.textContent=e.message)
+setInterval(()=>refresh().catch(()=>{}),120000)
+async function access(link){
+ const key=link.trim().split('#join=').pop()
+ await api('access',{key})
+ await load()
+}
+const invite=location.hash
+if(invite.startsWith('#join=')){
+ history.replaceState(null,'','/')
+ access(invite).catch(async e=>{await load();showError(e)})
+}else load().catch(e=>app.textContent=e.message)
 
