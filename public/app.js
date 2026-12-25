@@ -86,22 +86,78 @@ window.addEventListener('popstate',event=>{
 })
 function render(){
  const views={'Dashboard':dashboard,'My split':split,'Exercises':exercises,'Progress':progress,'Crew feed':feed,'Challenges':challenge}
+ const greeting=page==='Dashboard'?`<div class="greet">${avatar(uid)}<div><small>Hi ${esc(me.name)} 👋</small><h1>Build Better <em>Habits</em></h1></div></div>`:`<h1>${page}</h1>`
  app.innerHTML=`<aside>${brand()}<nav>${Object.entries(pages).map(([p,i])=>button('go:'+p,'<span>'+p+'</span>',i,p===page?'selected':'')).join('')}</nav>
  <div class="bottom">${preview?button('profiles','Set up your crew','user-plus','setup'):button('profiles','Settings','settings')}
  ${button('profiles',avatar(uid)+'<span>'+esc(me.name)+'<small>'+(preview?'Preview mode':'My profile')+'</small></span>'+icon('chevrons-up-down'),'','member')}</div></aside>
- <main><header><h1>${page}</h1><div class="date">${icon('calendar-days')}${fmt(today,{weekday:'long',month:'long',day:'numeric'})}</div>${button('alerts','<span class="sr">Notifications</span>','bell','bellButton')}${button('chat:0','Chat','messages-square','chatOpen')}${button('profiles','<span class="sr">Settings</span>','settings','mobile gear')}</header>
+ <main>${`<header>${greeting}<div class="date">${icon('calendar-days')}${fmt(today,{weekday:'long',month:'long',day:'numeric'})}</div>${button('alerts','<span class="sr">Notifications</span>','bell','bellButton')}${button('chat:0','Chat','messages-square','chatOpen')}${button('profiles','<span class="sr">Settings</span>','settings','mobile gear')}</header>`}
  ${preview?'<div class="preview">'+button('profiles','Preview · Set up crew','user-plus')+'</div>':''}
  ${views[page]()}</main>`
  icons();landscape();if(typeof updateBadge==="function")updateBadge()
  window.dispatchEvent(new Event('club-ready'))
 }
+function weekStrip(){
+ const label=fmt(week[0],{month:'long',year:'numeric'}).replace(' ',' (')+')'
+ const pills=week.map((d,i)=>{
+  const isNow=d===today
+  const hasLog=me.days.includes(d)||workouts.some(w=>w.date===d)
+  const dayNum=String(Number(d.slice(-2))).padStart(2,'0')
+  return `<button type="button" class="dayPill ${isNow?'today':''} ${hasLog?'active':''}" data-action="go:Progress" aria-label="${days[i]} ${fmt(d)}"><span>${days[i].slice(0,3)}</span><b>${dayNum}</b></button>`
+ }).join('')
+ return `<div class="weekWrap"><div class="weekHead">${button('prev','<span class="sr">Previous week</span>','chevron-left','weekNav')}<strong>${label}</strong>${button('next','<span class="sr">Next week</span>','chevron-right','weekNav')}</div><div class="weekStrip">${pills}</div></div>`
+}
+function ringSvg(pcts){
+ const specs=[[72,11,'#ff3b6b',pcts[0]],[54,11,'#22d3ee',pcts[1]],[36,11,'#facc15',pcts[2]]]
+ const rings=specs.map(([r,sw,color,p])=>{
+  const c=2*Math.PI*r,clamped=Math.max(0.06,Math.min(1,p||0))
+  return `<circle cx="88" cy="88" r="${r}" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="${sw}"/><circle cx="88" cy="88" r="${r}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${(clamped*c).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 88 88)"/>`
+ }).join('')
+ return `<svg class="concentric" viewBox="0 0 176 176" aria-hidden="true">${rings}</svg>`
+}
+function progressCard(ws,s){
+ const vol=ws.reduce((v,w)=>v+volume(w),0)
+ const checkGoal=7,workGoal=5,volGoal=10000
+ const checks=week.filter(d=>me.days.includes(d)).length
+ const rowsData=[
+  {label:'Check-ins',val:`${checks} / ${checkGoal}`,pct:checks/checkGoal,color:'#ff3b6b',i:'footprints'},
+  {label:'Workouts',val:`${ws.length} / ${workGoal}`,pct:ws.length/workGoal,color:'#22d3ee',i:'dumbbell'},
+  {label:'Volume',val:`${num(vol)} kg`,pct:vol/volGoal,color:'#facc15',i:'flame'}
+ ]
+ return `<section class="dailyCard"><div class="line dailyHead"><div class="dailyTitle"><div class="tile orange">${icon('bar-chart-3')}</div><div><h2>Daily Progress</h2><small>Your Overall Activity</small></div></div>${button('go:Progress','View All','','link accentLink')}</div>
+ <div class="dailyBody">${ringSvg([checks/checkGoal,ws.length/workGoal,vol/volGoal])}<div class="ringStats">${rowsData.map(r=>`<div class="ringStat"><small><span style="color:${r.color}">${icon(r.i)}</span>${r.label}</small><b>${r.val}</b><div class="miniBar"><i style="width:${Math.min(100,Math.max(6,Math.round((r.pct||0)*100)))}%;background:${r.color}"></i></div></div>`).join('')}</div></div></section>`
+}
+function arcGauge(ws){
+ const total=metric==='Volume'?ws.reduce((v,w)=>v+volume(w),0):ws.length
+ const goal=metric==='Volume'?10000:5
+ const pct=Math.max(0,Math.min(1,total/goal))
+ const rows=[{r:118,n:37},{r:104,n:33},{r:90,n:29},{r:76,n:25}]
+ let dots=''
+ for(const {r,n} of rows){
+  for(let k=0;k<n;k++){
+   const t=k/(n-1),ang=Math.PI*(1-t)
+   const x=(145+r*Math.cos(ang)).toFixed(1),y=(142-r*Math.sin(ang)).toFixed(1)
+   const on=t<=pct
+   dots+=`<circle cx="${x}" cy="${y}" r="${on?4.1:3.6}" fill="${on?'#ff6a13':'rgba(255,255,255,0.14)'}"/>`
+  }
+ }
+ const sets=ws.reduce((v,w)=>v+w.items.reduce((a,i)=>a+(i.sets||0),0),0)
+ const best=ws.flatMap(w=>w.items).filter(i=>i.unit==='kg').reduce((m,i)=>Math.max(m,i.weight),0)
+ const checks=week.filter(d=>me.days.includes(d)).length
+ return `<section class="gaugeCard"><div class="line"><div class="dailyTitle"><div class="tile orange">${icon('zap')}</div><div><h2>${metric==='Volume'?'Volume':'Workouts'}</h2><small>Weekly progress</small></div></div><div class="dailyGoal"><small>Weekly goal</small><strong>${num(goal)}${metric==='Volume'?' kg':''}</strong></div></div>
+ <div class="arcWrap"><svg viewBox="0 0 290 160" class="arcSvg" aria-hidden="true">${dots}</svg><div class="arcCenter"><strong>${num(total)}</strong><small>${metric==='Volume'?'kg lifted':'sessions'}</small></div></div>
+ <div class="arcFoot"><div><b>${sets}</b><span>Sets</span></div><div><b>${best} kg</b><span>Top lift</span></div><div><b>${checks}/7</b><span>Check-ins</span></div></div></section>`
+}
 function volume(w){return w.items.reduce((v,i)=>v+(i.unit==='kg'?i.weight*i.reps*i.sets:0),0)}
 function stat(i,c,label,value,unit,foot){return `<section class="stat"><div class="tile ${c}">${icon(i)}</div><div><small>${label}</small><strong>${value} <em>${unit}</em></strong><small>${foot}</small></div></section>`}
 function dashboard(){
  let d=plan[day],ws=workouts.filter(w=>week.includes(w.date)),s=streak(me)
- return `<div class="hero"><canvas width="2200" height="520"></canvas><div class="copy"><div class="eyebrow"><b></b> TODAY’S WORKOUT</div>
+ return `${weekStrip()}
+ ${progressCard(ws,s)}
+ <div class="sectionHead"><h2>Today’s Workout</h2>${button('go:My split','See All','','link accentLink')}</div>
+ <div class="hero"><canvas width="2200" height="520"></canvas><div class="copy"><div class="eyebrow"><b></b> TODAY’S WORKOUT</div>
  <h2>${esc(d.title||'Rest day')}</h2><p>${d.names.length?d.names.length+' exercises':'Recovery'} <span>•</span> ${days[day]} ${button('go:My split','View split','arrow-up-right','link')}</p>
  <div class="actions">${button('workout','Log workout','plus','primary')}${button('check',active?'Checked in':'Gym check-in',active?'check-check':'map-pin','glass')}</div></div></div>
+ <div class="sectionHead"><h2>Quick Stats</h2>${button('go:Progress','See All','','link accentLink')}</div>
  <div class="stats">${stat('flame','orange','Current streak',s,s===1?'day':'days',active?'Active today':'Check in today')}${stat('dumbbell','violet','Workouts',ws.length,'','This week')}${stat('weight','blue','Total volume',num(ws.reduce((v,w)=>v+volume(w),0)),'kg','This week')}</div>
  ${musicBar()}
  <div class="grid"><section><div class="line"><h2>Weekly activity</h2>${button('go:Progress','Progress','arrow-up-right','link')}</div>${chart()}</section>
@@ -128,8 +184,10 @@ function results(q='',group='All groups'){return catalog().filter(i=>(group==='A
 function workoutHistory(ws){return ws.map(w=>`<div class="record"><div class="line"><b>${fmt(w.date,{weekday:'short',month:'short',day:'numeric',year:'numeric'})}</b>${button('delete:'+w.id,'','trash-2')}</div>${w.items.filter(i=>!exercise||i.name===exercise).map(i=>'<p>'+esc(i.name)+' · '+(i.unit==='kg'?i.sets+' × '+i.reps+' reps · '+i.weight+' kg':i.weight+' min')+'</p>').join('')}</div>`).join('')||'<p>No sessions logged yet.</p>'}
 let diary=''
 function progress(){
+ const wsWeek=workouts.filter(w=>week.includes(w.date))
  const ws=workouts.filter(w=>(!diary||w.date===diary)&&(!exercise||w.items.some(i=>i.name===exercise))),items=ws.flatMap(w=>w.items.filter(i=>i.name===exercise))
- return `<section><div class="line">${button('prev','','chevron-left','outline')}<select id="metric"><option>Volume</option><option ${metric==='Workouts'?'selected':''}>Workouts</option></select>${offset?button('next','','chevron-right','outline'):'<span></span>'}</div>${chart()}</section>
+ return `${weekStrip()}${arcGauge(wsWeek)}
+ <section><div class="line">${button('prev','','chevron-left','outline')}<select id="metric"><option>Volume</option><option ${metric==='Workouts'?'selected':''}>Workouts</option></select>${offset?button('next','','chevron-right','outline'):'<span></span>'}</div>${chart()}</section>
  <section><div class="line"><h2>Workout history</h2>${button('workout','Log workout','plus','primary')}</div><select id="exercise"><option value="">All exercises</option>${catalog().map(i=>'<option '+(exercise===i.name?'selected':'')+'>'+esc(i.name)+'</option>').join('')}</select>
  <div class="line diary"><input id="diary" type="date" aria-label="Filter history by date" max="${today}" value="${diary}">${button('all','All dates','calendar-days','outline')}</div>
  ${diary?'<p>'+fmt(diary)+' · '+(me.days.includes(diary)?'Checked in':'No check-in')+'</p>':''}

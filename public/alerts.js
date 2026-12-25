@@ -32,6 +32,10 @@ async function alerts(){
  const sub=await manager.getSubscription()
  const status=await api('push-key',{endpoint:sub?.endpoint})
  if(!dialog.open||!current.isConnected)return
+ if(!status?.key){
+  modal(title,'<div class="alertState">'+icon('bell-off')+'Unavailable in local preview</div><p>Push notifications require the production server with Web Push (VAPID) keys configured.</p><small>Messages, posts and challenges still update live here.</small>')
+  return
+ }
  applicationKey=Uint8Array.from(atob(status.key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))
  const enabled=status.active&&Notification.permission==='granted'
  markAlerts(enabled)

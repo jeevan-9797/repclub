@@ -1,10 +1,10 @@
 const systemTheme=matchMedia('(prefers-color-scheme: dark)')
-let appearance='system'
-try{appearance=localStorage.getItem('repclub-appearance')||'system'}catch{}
+let appearance='dark'
+try{appearance=localStorage.getItem('repclub-appearance')||'dark'}catch{}
 function applyAppearance(){
  const dark=appearance==='dark'||(appearance==='system'&&systemTheme.matches)
  document.documentElement.dataset.theme=dark?'dark':'light'
- document.querySelector('meta[name="theme-color"]').content=dark?'#0e1412':'#f6f7f5'
+ document.querySelector('meta[name="theme-color"]').content=dark?'#070606':'#f6f4f2'
 }
 applyAppearance()
 systemTheme.addEventListener('change',applyAppearance)
