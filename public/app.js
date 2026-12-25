@@ -1,7 +1,11 @@
 const $=s=>document.querySelector(s),app=$('#app'),dialog=$('dialog')
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const icon=n=>'<i data-lucide="'+n+'"></i>',icons=()=>lucide.createIcons()
-const avatar=id=>'<img class="avatar" alt="" src="/'+id+'.svg">'
+const preset=n=>n<=4?'<img class="avatar" alt="" src="/'+n+'.svg">':'<span class="avatar mascot">'+['🐯','🦊','🐼','🐻'][n-5]+'</span>'
+function avatar(id){
+ const member=users?.find(u=>u.id===id)
+ return member?.photoVersion?'<img class="avatar" alt="" src="/api/avatar/'+id+'?v='+esc(member.photoVersion)+'">':preset(member?.avatar||id)
+}
 const button=(a,label,i='',cls='')=>'<button type="button" class="'+cls+'" data-action="'+a+'">'+(i?icon(i):'')+label+'</button>'
 const days=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']
 const iso=d=>new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)
@@ -13,6 +17,7 @@ const pages={'Dashboard':'layout-dashboard','My split':'calendar-days','Exercise
 const starter=[['Push day','Bench Press','Overhead Press','Incline Dumbbell Press','Lateral Raise','Triceps Pushdown'],['Pull day','Lat Pulldown','Barbell Row','Face Pull','Hammer Curl'],['Leg day','Squat','Leg Press','Romanian Deadlift','Leg Curl','Standing Calf Raise'],['Rest day'],['Upper body','Bench Press','Seated Cable Row','Dumbbell Shoulder Press','Bicep Curl'],['Lower body','Deadlift','Goblet Squat','Hip Thrust','Leg Extension'],['Rest day']].map(([title,...names])=>({title,names}))
 async function api(route,data){
  const headers={'x-club':'1','content-type':'application/json'}
+ if(uid)headers['x-profile']=String(uid)
  if(data instanceof FormData){
   const file=data.get('file')
   let media=null
@@ -63,10 +68,10 @@ function render(){
  app.innerHTML=`<aside>${brand()}<nav>${Object.entries(pages).map(([p,i])=>button('go:'+p,'<span>'+p+'</span>',i,p===page?'selected':'')).join('')}</nav>
  <div class="bottom">${preview?button('profiles','Set up your crew','user-plus','setup'):button('profiles','Install & account','smartphone')}
  ${button('profiles',avatar(uid)+'<span>'+esc(me.name)+'<small>'+(preview?'Preview mode':'My profile')+'</small></span>'+icon('chevrons-up-down'),'','member')}</div></aside>
- <main><header><h1>${page}</h1><div class="date">${icon('calendar-days')}${fmt(today,{weekday:'long',month:'long',day:'numeric'})}</div>${button('profiles',avatar(uid),'','mobile')}</header>
+ <main><header><h1>${page}</h1><div class="date">${icon('calendar-days')}${fmt(today,{weekday:'long',month:'long',day:'numeric'})}</div>${button('chat:0','Chat','messages-square','chatOpen')}${button('profiles',avatar(uid)+'<span class="sr">My profile</span>','','mobile')}</header>
  ${preview?'<div class="preview">'+button('profiles','Preview · Set up crew','user-plus')+'</div>':''}
  ${views[page]()}</main>`
- icons();landscape()
+ icons();landscape();if(typeof updateBadge==="function")updateBadge()
 }
 function volume(w){return w.items.reduce((v,i)=>v+(i.unit==='kg'?i.weight*i.reps*i.sets:0),0)}
 function stat(i,c,label,value,unit,foot){return `<section class="stat"><div class="tile ${c}">${icon(i)}</div><div><small>${label}</small><strong>${value} <em>${unit}</em></strong><small>${foot}</small></div></section>`}
@@ -76,6 +81,7 @@ function dashboard(){
  <h2>${esc(d.title||'Rest day')}</h2><p>${d.names.length?d.names.length+' exercises':'Recovery'} <span>•</span> ${days[day]} ${button('go:My split','View split','arrow-up-right','link')}</p>
  <div class="actions">${button('workout','Log workout','plus','primary')}${button('check',active?'Checked in':'Gym check-in',active?'check-check':'map-pin','glass')}</div></div></div>
  <div class="stats">${stat('flame','orange','Current streak',s,s===1?'day':'days',active?'Active today':'Check in today')}${stat('dumbbell','violet','Workouts',ws.length,'','This week')}${stat('weight','blue','Total volume',num(ws.reduce((v,w)=>v+volume(w),0)),'kg','This week')}</div>
+ ${musicBar()}
  <div class="grid"><section><div class="line"><h2>Weekly activity</h2>${button('go:Progress','Progress','arrow-up-right','link')}</div>${chart()}</section>
  <section><div class="line"><h2>My crew</h2>${button('go:Crew feed','Feed','arrow-up-right','link')}</div>${crew()}</section></div>
  ${challengeCard()}`
@@ -143,7 +149,7 @@ function log(names){
  rows=(names.length?names:['']).map(newRow)
  modal('Log workout',`<label>Workout date<input type="date" id="date" required max="${today}" value="${today}"></label><p>Use 0 kg for bodyweight. Remove any skipped exercises.</p><div id="rows"></div>${options()}${button('row','Add exercise','plus','outline')}`,'workout','Save workout');drawRows()
 }
-function showProfiles(){modal(esc(me.name),avatar(uid)+installHelp())}
+function showProfiles(){modal(esc(me.name),'<div class="identity">'+avatar(uid)+button('picture','Change avatar or photo','camera','outline')+'</div>'+musicBar()+installHelp())}
 function sign(id){
  profile=id
  modal('Create your profile',avatar(id)+'<label>Your name<input required name="name" maxlength="22"></label><p>You’ll get an editable weekly split. Your crew sees activity dates, streaks and shared posts. Exercises and weights stay private.</p>','login','Join RepClub')
@@ -159,6 +165,11 @@ async function act(action){
  case 'go':diary='';exercise='';metric='Volume';go(arg);break
  case 'all':diary='';render();break
  case 'profiles':afterLogin='';showProfiles();break
+ case 'picture':choosePicture();break
+ case 'playlist':editPlaylist();break
+ case 'unlink':$('#spotify').value='';break
+ case 'chat':openChat(i);break
+ case 'older':await updateThread(true);break
  case 'logout':await api('logout',{});dialog.close();location.replace('/');break
  case 'access':await access($('#accessKey').value);break
  case 'profile':sign(i);break
@@ -190,6 +201,9 @@ document.addEventListener('input',e=>{
 })
 document.addEventListener('change',e=>{
  const el=e.target
+ if(el.id==='portrait')previewPhoto(el).catch(showError)
+ if(el.name==='preset'){photoFile=null;$('#portrait').value='';$('#portraitPreview').innerHTML=preset(+el.value)}
+ if(el.id==='room')openChat(+el.value)
  if(el.id==='diary'&&el.validity.valid){diary=el.value;render()}
  if(el.id==='exercise'){exercise=el.value;render()}
  if(el.id==='metric'){metric=el.value;render()}
@@ -205,6 +219,22 @@ dialog.addEventListener('submit',async e=>{
  save.disabled=true
  try{
  let body
+ if(kind==='chat'){
+  const input=$('#message'),to=+$('#room').value
+  await api('message',{to,text:input.value})
+  if(form.isConnected){input.value='';input.focus();await updateThread(false,true)}
+  return
+ }
+ if(kind==='playlist')body={id:playlistId(fd.get('spotify'))}
+ if(kind==='avatar'){
+  if(photoFile){
+   const upload=await api('upload',{mime:'image/jpeg',avatar:true})
+   const result=await fetch(upload.url,{method:'PUT',headers:{'content-type':'image/jpeg'},body:photoFile})
+   if(!result.ok)throw Error('Could not upload this image. Try again.')
+   body={photo:upload.media}
+  }else if(fd.get('preset'))body={avatar:Number(fd.get('preset'))}
+  else throw Error('Pick an avatar or upload a photo.')
+ }
  if(kind==='login'){body={id:profile,...Object.fromEntries(fd)};exercise='';diary='';offset=0}
  if(kind==='delete')body={id:deleting}
  if(kind==='plan'){
@@ -221,7 +251,7 @@ dialog.addEventListener('submit',async e=>{
  dialog.close()
  if(kind==='post')page='Crew feed'
  await load()
- toast(({login:'Welcome to RepClub!',post:'Shared with your crew',delete:'Deleted',workout:'Workout saved',plan:'Split saved'})[kind])
+ toast(({avatar:'Profile picture updated',playlist:body?.id?'Playlist linked':'Playlist removed',login:'Welcome to RepClub!',post:'Shared with your crew',delete:'Deleted',workout:'Workout saved',plan:'Split saved'})[kind])
  if(kind==='login'&&afterLogin){const action=afterLogin;afterLogin='';await act(action)}
  }catch(err){showError(err)}finally{save.disabled=false}
 })
@@ -242,4 +272,3 @@ if(invite.startsWith('#join=')){
  history.replaceState(null,'','/')
  access(invite).catch(async e=>{await load();showError(e)})
 }else load().catch(e=>app.textContent=e.message)
-

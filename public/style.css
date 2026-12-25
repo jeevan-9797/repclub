@@ -10,3 +10,34 @@ dialog,.gate{border:none;border-radius:20px;width:min(500px,95vw);padding:26px;b
 @media(max-width:380px){.preview button{max-width:86px;white-space:normal;padding:0}.stat{padding:9px}.stat strong{font-size:19px}.hero h2{font-size:38px}nav button{font-size:8px}}
 .rule small{white-space:nowrap}.diary{margin-top:12px}.diary input{width:auto;flex:1}.stat strong{overflow-wrap:normal}.stat{min-width:0}.post>img{height:auto}
 button[hidden]{display:none}.gate a,dialog a{color:#20583e}.gate .member{border:1px solid #e0e6df;margin:8px 0}.gate{margin:4vh auto;padding:22px}.gate .brand{margin-bottom:18px} @media(max-width:700px){input,textarea,select{font-size:16px}}
+.sr,.picks input{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;padding:0;margin:0}
+header h1{margin-right:auto}header .date{margin-right:8px}
+.chatOpen{background:white;border:1px solid var(--line);padding:10px 15px}
+.avatar{object-fit:cover;flex:none}.mascot,.musicBadge,#portraitPreview{display:grid;place-items:center}
+.mascot{font-size:22px;background:#edf3e8}.identity,.recipient,.musicBar,.musicBar a{display:flex;align-items:center;gap:12px}
+.identity .avatar{width:62px;height:62px;font-size:36px}
+.musicBar{background:#fff;padding:15px 20px;border:1px solid var(--line);border-radius:17px;margin-top:18px}
+.musicBadge{background:#142a1e;color:#83f6a8;border-radius:13px;width:42px;height:42px;flex:none}
+.musicBar strong{display:block;font-size:15px;font-weight:800}
+.musicBar small{margin-top:2px}.musicBar>div:nth-child(2){margin-right:auto}
+.musicBar a{color:#16402b;text-decoration:none;font-weight:800;gap:5px;font-size:13px}
+.musicBar a svg{width:15px;fill:currentColor}.musicEdit{padding:6px}.musicEdit svg{width:16px}
+dialog .musicBar{padding:12px 0;gap:8px;border-width:1px 0;border-radius:0}
+#portraitPreview .avatar{width:90px;height:90px;font-size:50px;border-radius:50%}
+.picks{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.picks label{display:grid;place-items:center;padding:7px;border-radius:14px;border:2px solid var(--line);cursor:pointer;margin:0}
+.picks label:has(:checked){background:#edffcd;border-color:#8cc72c}.picks label:focus-within{outline:2px solid #557335}
+#form[data-kind=chat]{display:grid;grid-template-columns:1fr auto;gap:10px;min-width:0}
+#form[data-kind=chat]>*{grid-column:1/-1;margin:0;min-width:0}
+#form[data-kind=chat] #message{grid-column:1;grid-row:5;font-size:16px}
+#form[data-kind=chat] .confirm{grid-column:2;grid-row:5}
+#form[data-kind=chat] #error{grid-row:6}
+#room{font-weight:800}
+#thread{overflow:auto;overscroll-behavior:contain;height:clamp(150px,50dvh,480px);background:#f5f7f3;padding:14px;border-radius:15px;overflow-anchor:none}
+.bubble{display:flex;gap:8px;margin-bottom:13px}.bubble .avatar{width:30px;height:30px;font-size:17px}
+.bubble>div{max-width:82%}.bubble small{font-size:11px;margin-bottom:4px}
+.bubble>div>div{width:fit-content;background:white;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 14px;border-radius:3px 15px 15px 15px;font-size:15px}
+.mine{justify-content:flex-end}.mine small{text-align:right}.mine>div>div{background:#d6fc96;margin-left:auto;border-radius:15px 3px 15px 15px}
+.emptyChat{text-align:center;color:#687462;padding-top:9vh}.emptyChat svg{width:34px;height:34px}
+@media(max-width:600px){.musicBar{padding:12px;gap:7px}.musicBar strong{font-size:13px}.musicBar a{font-size:12px}.musicBadge{width:32px;height:34px}.musicBar .outline{padding:9px}.musicBar small{font-size:11px}.chatOpen{padding:8px 10px;gap:5px;font-size:12px}.chatOpen svg{width:17px}.musicEdit{padding:3px}.avatar.mascot{font-size:21px}dialog:has(#thread){padding:16px}}
+@media(max-width:380px){.musicBadge{display:none}.musicBar .outline{font-size:11px}.identity{gap:6px}.identity .avatar{width:45px;height:45px}}
+.chatOpen.hasUnread:after{content:"";width:8px;height:8px;border-radius:50%;background:#42821f}

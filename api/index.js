@@ -13,9 +13,28 @@ async function sign(pathname,operation,mime){
  const {presignedUrl}=await presignUrl(auth,{...options,operation,access,...(mime?{allowOverwrite:false,addRandomSuffix:false}:{})})
  return presignedUrl
 }
+function conversation(data,uid,to){
+ check(data.users.some(u=>u.id===uid)&&Number.isInteger(to)&&(to===0||to!==uid&&data.users.some(u=>u.id===to)),'Unknown conversation',403)
+ return to===0?'crew':[uid,to].sort().join('-')
+}
+function latest(data,uid){
+ const peers=data.users.filter(u=>u.id!==uid).map(u=>u.id)
+ return Object.fromEntries([0,...peers].map(to=>{
+  const last=data.chats?.[conversation(data,uid,to)]?.at(-1)
+  return [to,last&&last.user!==uid?last.id:null]
+ }))
+}
+export function messages(data,uid,to,before=Infinity){
+ const room=conversation(data,uid,to)
+ const list=data.chats?.[room]||[]
+ const end=before===Infinity?list.length:list.findIndex(m=>m.id===before)
+ check(end>=0,'Message unavailable',404)
+ return {items:list.slice(Math.max(0,end-50),end),earlier:end>50,latest:latest(data,uid)}
+}
 export function view(data,uid){
- const users=data.users.map(({id,name})=>({id,name,days:[...new Set(data.entries.filter(e=>e.user===id&&['workout','checkin'].includes(e.kind)).map(e=>e.date))]}))
- return {uid:users.some(u=>u.id===uid)?uid:null,slot:uid,users,entries:data.entries.filter(e=>e.user===uid||e.kind==='post').map(({media,...e})=>e)}
+ const users=data.users.map(({id,name,avatar,photoVersion})=>({id,name,avatar,photoVersion,days:[...new Set(data.entries.filter(e=>e.user===id&&['workout','checkin'].includes(e.kind)).map(e=>e.date))]}))
+ const self=data.users.find(u=>u.id===uid)
+ return {uid:self?uid:null,slot:uid,latest:self?latest(data,uid):{},playlist:self?.playlist||'',users,entries:data.entries.filter(e=>e.user===uid||e.kind==='post').map(({media,...e})=>e)}
 }
 export async function change(data,uid,route,b){
  const entries=data.entries
@@ -31,7 +50,31 @@ export async function change(data,uid,route,b){
  check(i>=0,'Entry unavailable',404)
  return entries.splice(i,1)[0].media
  }
- if(route==='plan'){
+ if(route==='message'){
+ const room=conversation(data,uid,b.to)
+ check(typeof b.text==='string'&&b.text.trim()&&b.text.length<=1000,'Enter 1–1,000 characters.')
+ data.chats??={}
+ const history=data.chats[room]??=[]
+ history.push({id:randomUUID(),user:uid,text:b.text.trim(),created:Date.now()})
+ }else if(route==='playlist'){
+ check(typeof b.id==='string'&&(b.id===''||/^[a-zA-Z0-9]{22}$/.test(b.id)),'Use a Spotify playlist link.')
+ data.users.find(u=>u.id===uid).playlist=b.id
+ }else if(route==='avatar'){
+ const u=data.users.find(u=>u.id===uid),old=u.photo
+ if(b.photo){
+ check(typeof b.photo==='string'&&b.photo.startsWith('avatars/'+uid+'/')&&/^avatars\/[1-4]\/[a-f0-9-]{36}$/.test(b.photo)&&b.photo!==old)
+ const obj=await head(b.photo)
+ check(obj.pathname===b.photo&&obj.contentType==='image/jpeg'&&obj.size<=1000000,'Use a smaller profile photo.')
+ u.photo=b.photo
+ u.photoVersion=randomUUID()
+ }else{
+ check(Number.isInteger(b.avatar)&&b.avatar>=1&&b.avatar<=8,'Choose an avatar.')
+ u.avatar=b.avatar
+ delete u.photo
+ delete u.photoVersion
+ }
+ return old
+ }else if(route==='plan'){
  check(Array.isArray(b.plan)&&b.plan.length===7&&b.plan.every(d=>typeof d.title==='string'&&d.title.length<=35&&Array.isArray(d.names)&&d.names.length<=40&&d.names.every(validName)))
  const i=entries.findIndex(e=>e.kind==='plan'&&e.user===uid)
  if(i>=0)entries.splice(i,1)
@@ -82,6 +125,13 @@ export default async function handler(req,res){
  return res.json({ok:true})
  }
  if(route==='state')return res.json(view(data,uid))
+ if(req.headers['x-profile'])check(req.headers['x-profile']===String(uid),'Your profile changed. Reload RepClub.',409)
+ if(route==='messages'&&write)return res.json(messages(data,uid,req.body.to,req.body.before))
+ if(route.startsWith('avatar/')){
+ const member=data.users.find(u=>u.id===Number(route.split('/')[1]))
+ check(member?.photo,'Missing avatar',404)
+ return res.redirect(307,await sign(member.photo,'get'))
+ }
  if(route.startsWith('media/')){
  const row=data.entries.find(e=>e.kind==='post'&&e.id===Number(route.split('/')[1]))
  check(row?.media,'Missing media',404)
@@ -90,14 +140,14 @@ export default async function handler(req,res){
  check(write&&JSON.stringify(req.body||{}).length<60000)
  if(route==='upload'){
  check(types.includes(req.body.mime)&&data.users.some(u=>u.id===uid),'Unsupported file type.')
- const media='media/'+uid+'/'+randomUUID()
+ const media=(req.body.avatar?'avatars/':'media/')+uid+'/'+randomUUID()
  return res.json({media,url:await sign(media,'put',req.body.mime)})
  }
  const remove=await change(data,uid,route,req.body)
  try{
  await put(file,JSON.stringify(data),{access,contentType:'application/json',allowOverwrite:true,ifMatch:read.blob.etag,addRandomSuffix:false})
  }catch(err){if(err instanceof BlobPreconditionFailedError)continue;throw err}
- if(remove)await del(remove)
+ if(remove)await del(remove).catch(()=>console.error('Media cleanup failed'))
  return res.json({ok:true})
  }
  check(false,'Another member saved at the same time. Try again.',409)

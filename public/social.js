@@ -1,0 +1,112 @@
+function playlistId(raw){
+ const value=raw.trim()
+ if(!value)return ''
+ const match=value.match(/^(?:spotify:playlist:|https:\/\/open\.spotify\.com\/(?:intl-[a-z-]+\/)?playlist\/)([a-zA-Z0-9]{22})\/?(?:[?#].*)?$/)
+ if(!match)throw Error('In Spotify, open a playlist and choose Share → Copy link. Paste the open.spotify.com/playlist link here.')
+ return match[1]
+}
+function musicBar(){
+ const url='https://open.spotify.com/playlist/'+db.playlist
+ return '<div class="musicBar"><div class="musicBadge">'+icon('headphones')+'</div><div><strong>Workout playlist</strong><small>Spotify · Only you</small></div>'+
+ (db.playlist?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+icon('play')+'Open Spotify</a>'+button('playlist','<span class="sr">Edit playlist</span>','pencil','musicEdit'):button('playlist','Link playlist','plus','outline'))+'</div>'
+}
+function editPlaylist(){
+ modal('My Spotify playlist','<p>In Spotify, open a playlist and choose Share → Copy link. Paste it here to open it from your dashboard.</p><label>Playlist link<input id="spotify" name="spotify" autocomplete="off" placeholder="https://open.spotify.com/playlist/…" value="'+(db.playlist?'https://open.spotify.com/playlist/'+esc(db.playlist):'')+'"></label><small>Only your profile sees this link. Playback opens in Spotify.</small>'+(db.playlist?button('unlink','Clear link','unlink','outline'):''),'playlist','Save playlist')
+}
+let photoFile=null
+function choosePicture(){
+ photoFile=null
+ modal('Profile picture','<div id="portraitPreview">'+avatar(uid)+'</div><p>Choose an avatar or add a photo. Your crew will see it in chats, posts and the dashboard.</p><div class="picks">'+Array.from({length:8},(_,i)=>'<label><input type="radio" name="preset" aria-label="Avatar '+(i+1)+'" value="'+(i+1)+'">'+preset(i+1)+'</label>').join('')+'</div><label>Upload a photo<input id="portrait" type="file" accept="image/jpeg,image/png,image/webp"></label><small>Photos are cropped to a square before upload.</small>','avatar','Save picture')
+}
+async function previewPhoto(input){
+ const file=input.files[0]
+ if(!file)return
+ const form=input.form,save=form.querySelector('.confirm')
+ save.disabled=true;photoFile=null
+ form.querySelectorAll('[name=preset]').forEach(el=>el.checked=false)
+ $('#error').textContent=''
+ try{
+  if(file.size>20000000||!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error()
+  const image=await createImageBitmap(file)
+  const side=Math.min(image.width,image.height)
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=448
+  const ctx=canvas.getContext('2d')
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,448,448)
+  ctx.drawImage(image,(image.width-side)/2,(image.height-side)/2,side,side,0,0,448,448)
+  image.close()
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.87))
+  if(!blob)throw Error()
+  if(form.isConnected&&input.files[0]===file){
+   photoFile=blob;canvas.className='avatar';$('#portraitPreview').replaceChildren(canvas)
+  }
+ }catch{
+  if(form.isConnected){input.value='';$('#portraitPreview').innerHTML=avatar(uid);throw Error('Choose a JPEG, PNG or WebP photo up to 20 MB.')}
+ }finally{save.disabled=false}
+}
+let chatTimer,chatEpoch=0
+function unread(to){
+ const id=db.latest?.[to]
+ try{return id&&localStorage.getItem('read-'+uid+'-'+to)!==id}catch{return false}
+}
+function updateBadge(){
+ const count=Object.keys(db.latest||{}).filter(unread).length
+ const button=$('.chatOpen')
+ if(button){
+  button.classList.toggle('hasUnread',count>0)
+  button.setAttribute('aria-label',count?'Chat · '+count+' unread conversations':'Chat')
+ }
+}
+const drafts=new Map()
+function rememberDraft(){
+ const input=$('#message')
+ if(input)drafts.set(input.dataset.thread,input.value)
+}
+function stopChat(){
+ clearInterval(chatTimer)
+ chatEpoch++
+}
+dialog.addEventListener('close',()=>{rememberDraft();stopChat()})
+function openChat(to){
+ rememberDraft();stopChat()
+ const rooms=[{id:0,name:'Everyone · Crew chat'},...users.filter(u=>u.id!==uid)]
+ const recipient=rooms.find(r=>r.id===to)
+ if(!recipient)return
+ const key=uid+'-'+to
+ const options=rooms.map(r=>'<option value="'+r.id+'" '+(r.id===to?'selected':'')+'>'+esc(r.name)+'</option>').join('')
+ modal('Messages','<div class="recipient">'+(to?avatar(to):'<span class="avatar mascot">'+icon('users')+'</span>')+'<select id="room" aria-label="Conversation">'+options+'</select></div><small>'+(to?'Direct chat with '+esc(recipient.name):'Shared with all four crew members')+'</small><div id="thread" role="log" aria-live="polite"><p>Loading messages…</p></div><label class="sr" for="message">Message</label><input id="message" data-thread="'+key+'" required autocomplete="off" maxlength="1000" placeholder="'+esc(to?'Message '+recipient.name:'Message everyone')+'" value="'+esc(drafts.get(key)||'')+'">','chat','Send')
+ updateThread(false,true).catch(showError)
+ chatTimer=setInterval(()=>{if(!document.hidden)updateThread().catch(showError)},8000)
+}
+function bubble(m){
+ const mine=m.user===uid,from=users.find(u=>u.id===m.user)
+ const time=new Date(m.created).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
+ return '<article class="bubble '+(mine?'mine':'')+'">'+(mine?'':avatar(m.user))+'<div><small>'+(mine?'You':esc(from?.name))+' · '+esc(time)+'</small><div>'+esc(m.text)+'</div></div></article>'
+}
+async function updateThread(older=false,scroll=false){
+ const box=$('#thread')
+ if(!box||!dialog.open)return
+ const epoch=++chatEpoch
+ const to=+$('#room').value
+ const before=older?box.list?.[0]?.id:undefined
+ const {items,earlier,latest}=await api('messages',{to,before})
+ if(epoch!==chatEpoch||!box.isConnected||!dialog.open)return
+ db.latest=latest
+ if(!older&&latest?.[to])try{localStorage.setItem('read-'+uid+'-'+to,latest[to])}catch{}
+ for(const option of $('#room').options){
+  const name=option.value==='0'?'Everyone · Crew chat':users.find(u=>u.id===+option.value)?.name
+  option.textContent=(unread(option.value)?'● ':'')+name
+ }
+ updateBadge()
+ const previous=box.list||[],last=previous.at(-1)?.id
+ if(!older&&last&&last===items.at(-1)?.id)return
+ const oldHeight=box.scrollHeight,oldTop=box.scrollTop
+ const nearEnd=oldHeight-box.clientHeight-oldTop<55
+ const continuing=!older&&last&&items.some(m=>m.id===last)
+ box.list=older?[...items,...previous]:continuing?[...previous,...items.slice(items.findIndex(m=>m.id===last)+1)]:items
+ if(!continuing)box.earlier=earlier
+ box.innerHTML=(box.earlier?button('older','Earlier messages','','link'):'')+(box.list.map(bubble).join('')||'<div class="emptyChat">'+icon('messages-square')+'<p>No messages yet</p></div>')
+ icons()
+ box.scrollTop=older?oldTop+box.scrollHeight-oldHeight:scroll||nearEnd?box.scrollHeight:oldTop
+}
+if(document.querySelector(".chatOpen"))updateBadge()

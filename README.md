@@ -13,3 +13,9 @@ Vercel serves public/ and api/index.js. The production project requires private 
 This is a one-time migration. The earlier OpenAI Sites version is retained in Git history at f5efccd. It uses a separate database and different authentication.
 
 Icons by Lucide. Avatar artwork by Pablo Stanley via DiceBear Avataaars. Fonts are Manrope and Barlow Condensed via Fontsource.
+
+## Crew features
+
+Choose a preset avatar or upload a photo from your profile. Photos are cropped to 448 pixels square before upload to private storage. All members see the resulting avatar. The Spotify shortcut saves only your playlist ID, strips sharing parameters and opens Spotify separately. It does not request Spotify account access.
+
+Open Chat and select the whole crew or one member. While open, the thread checks for updates every eight seconds. Unread indicators are per browser and update when the dashboard refreshes. The server checks the signed-in member before returning direct conversations. Messages are stored in the private state file. They are not end-to-end encrypted. Treat everyone with production code or storage access as trusted.
