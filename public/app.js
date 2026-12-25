@@ -40,7 +40,7 @@ async function load(){
  dates();db=await api('state');preview=false
  if(db.locked){
   uid=null
-  app.innerHTML='<div class="gate">'+brand()+'<h2>Private crew</h2><p>Open your personal invitation or paste your full sign-in link below. Keep it private. It opens your account on any device.</p><label>Personal link<input id="accessKey" type="password" autocomplete="off" placeholder="Paste your link"></label>'+button('access','Sign in','lock','primary confirm')+installHelp()+'</div>'
+  app.innerHTML='<div class="gate">'+brand()+'<h2>Sign in to RepClub</h2><p>Scan your personal QR code with your camera or paste your private link below. Each member has a different link.</p><label>Personal link<input id="accessKey" type="password" autocomplete="off" placeholder="Paste your full RepClub link"></label>'+button('access','Sign in','lock','primary confirm')+'<div role="alert" id="error"></div><details><summary>Missing your link?</summary><p>Ask Jeevan for your RepClub link or QR code. GitHub and ChatGPT invitations won’t sign you in here.</p></details>'+installHelp()+'</div>'
   icons();return
  }
  ;({uid,users,entries}=db)
@@ -108,7 +108,7 @@ function split(){return `<div class="line"><p>Your personal weekly plan repeats 
 function catalog(){return [...library,...Array.from(new Set([...workouts.flatMap(w=>w.items.map(i=>i.name)),...plan.flatMap(d=>d.names)])).filter(n=>!library.some(i=>i.name===n)).map(name=>({name,group:'Custom',unit:workouts.flatMap(w=>w.items).find(i=>i.name===name)?.unit||'kg'}))]}
 function exercises(){return `<div class="line"><input id="search" placeholder="Search exercises…" aria-label="Search exercises"><select id="filter" aria-label="Muscle group"><option>All groups</option>${Object.keys(groups).concat('Custom').map(g=>'<option>'+g+'</option>').join('')}</select>${button('custom','Custom','plus','primary')}</div><section id="results">${results()}</section>`}
 function results(q='',group='All groups'){return catalog().filter(i=>(group==='All groups'||group===i.group)&&i.name.toLowerCase().includes(q.toLowerCase())).map(i=>`<div class="person"><div><b>${esc(i.name)}</b><small>${i.group}</small></div>${button('history:'+esc(i.name),'','chart-spline','push')}${button('log:'+esc(i.name),'Log','plus','outline')}</div>`).join('')||'No matches. Add a custom exercise.'}
-function history(ws){return ws.map(w=>`<div class="record"><div class="line"><b>${fmt(w.date,{weekday:'short',month:'short',day:'numeric',year:'numeric'})}</b>${button('delete:'+w.id,'','trash-2')}</div>${w.items.filter(i=>!exercise||i.name===exercise).map(i=>'<p>'+esc(i.name)+' · '+(i.unit==='kg'?i.sets+' × '+i.reps+' reps · '+i.weight+' kg':i.weight+' min')+'</p>').join('')}</div>`).join('')||'<p>No sessions logged yet.</p>'}
+function workoutHistory(ws){return ws.map(w=>`<div class="record"><div class="line"><b>${fmt(w.date,{weekday:'short',month:'short',day:'numeric',year:'numeric'})}</b>${button('delete:'+w.id,'','trash-2')}</div>${w.items.filter(i=>!exercise||i.name===exercise).map(i=>'<p>'+esc(i.name)+' · '+(i.unit==='kg'?i.sets+' × '+i.reps+' reps · '+i.weight+' kg':i.weight+' min')+'</p>').join('')}</div>`).join('')||'<p>No sessions logged yet.</p>'}
 let diary=''
 function progress(){
  const ws=workouts.filter(w=>(!diary||w.date===diary)&&(!exercise||w.items.some(i=>i.name===exercise))),items=ws.flatMap(w=>w.items.filter(i=>i.name===exercise))
@@ -116,7 +116,7 @@ function progress(){
  <section><div class="line"><h2>Workout history</h2>${button('workout','Log workout','plus','primary')}</div><select id="exercise"><option value="">All exercises</option>${catalog().map(i=>'<option '+(exercise===i.name?'selected':'')+'>'+esc(i.name)+'</option>').join('')}</select>
  <div class="line diary"><input id="diary" type="date" aria-label="Filter history by date" max="${today}" value="${diary}">${button('all','All dates','calendar-days','outline')}</div>
  ${diary?'<p>'+fmt(diary)+' · '+(me.days.includes(diary)?'Checked in':'No check-in')+'</p>':''}
- ${['kg','min'].map(unit=>{const list=items.filter(i=>i.unit===unit);return list.length?'<h3>Best · '+Math.max(...list.map(i=>i.weight))+' '+unit+' · '+list.length+' entries</h3>':''}).join('')}${history(ws)}</section>`
+ ${['kg','min'].map(unit=>{const list=items.filter(i=>i.unit===unit);return list.length?'<h3>Best · '+Math.max(...list.map(i=>i.weight))+' '+unit+' · '+list.length+' entries</h3>':''}).join('')}${workoutHistory(ws)}</section>`
 }
 function feed(){
  return '<div class="line"><p>Only your four members can see posts.</p>'+button('post','Share progress','camera','primary')+'</div>'+entries.filter(e=>e.kind==='post').map(e=>{
@@ -176,7 +176,7 @@ async function act(action){
  case 'testPush':await testPush();break
  case 'older':await updateThread(true);break
  case 'logout':await disablePush();await api('logout',{});dialog.close();location.replace('/');break
- case 'access':await access($('#accessKey').value);break
+ case 'access':await signInWithLink($('#accessKey').value);break
  case 'profile':sign(i);break
  case 'install':if(installer){await installer.prompt();installer=null;dialog.close()}break
  case 'prev':case 'next':offset+=a==='prev'?-1:1;dates();render();break
@@ -267,13 +267,28 @@ async function refresh(){
 }
 document.addEventListener('visibilitychange',()=>refresh().catch(showError))
 setInterval(()=>refresh().catch(()=>{}),120000)
-async function access(link){
- const key=link.trim().split('#join=').pop()
- await api('access',{key})
- await load()
+async function signInWithLink(link){
+ const key=link.trim().match(/(?:^|#join=)([a-f0-9]{64})(?![a-f0-9])/i)?.[1]
+ try{
+  if(!key)throw Error('Paste your complete personal RepClub link, including the part after #join=.')
+  await api('access',{key:key.toLowerCase()})
+  await load()
+  if(db.locked)throw Error('Open your personal link in Safari or Chrome with cookies enabled.')
+ }catch(e){
+  if(!$('#accessKey'))await load()
+  if($('#accessKey'))$('#error').textContent=e.message
+  else toast(e.message)
+ }
 }
-const invite=location.hash
-if(invite.startsWith('#join=')){
- history.replaceState(null,'','/')
- access(invite).catch(async e=>{await load();showError(e)})
-}else load().catch(e=>app.textContent=e.message)
+function openInvitation(){
+ const invite=location.hash
+ if(!invite.startsWith('#join='))return false
+ window.history.replaceState(null,'','/')
+ signInWithLink(invite).catch(e=>app.textContent=e.message)
+ return true
+}
+window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#join='))location.reload()})
+document.addEventListener('keydown',e=>{
+ if(e.target.id==='accessKey'&&e.key==='Enter')act('access').catch(showError)
+})
+if(!openInvitation())load().catch(e=>app.textContent=e.message)

@@ -74,7 +74,7 @@ async function testPush(){
  note.textContent='Test sent. Check this device’s notifications.'
 }
 let pendingNotice=location.hash.startsWith('#notice=')?location.hash:''
-if(pendingNotice)history.replaceState(null,'','/')
+if(pendingNotice)window.history.replaceState(null,'','/')
 function openNotice(){
  if(!uid||!pendingNotice)return
  const match=pendingNotice.match(/^#notice=([1-4])-(feed|alerts|chat-([0-4]))$/)

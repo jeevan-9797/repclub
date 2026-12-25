@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node --check public/app.js && node --check public/social.js && node --check public/alerts.js && node --check public/sw.js && node --check api/index.js",
-    "test": "node test-vercel.mjs && node test-live.mjs"
+    "test": "node test-vercel.mjs && node test-live.mjs && node test-invite.mjs"
   },
   "dependencies": {
     "@vercel/blob": "^3.0.1",
