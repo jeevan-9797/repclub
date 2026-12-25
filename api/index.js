@@ -15,6 +15,14 @@ function check(ok,message='Invalid request',status=400){if(!ok)throw Object.assi
 const validName=n=>typeof n==='string'&&n.trim()&&n.length<=55
 const validDate=d=>typeof d==='string'&&/^\d{4}-\d\d-\d\d$/.test(d)&&Date.parse(d)<=Date.now()+86400000&&new Date(d).toISOString().startsWith(d)
 const validToday=d=>validDate(d)&&Math.abs(Date.parse(d)-Date.now())<38*3600000
+function challengeDay(offset){
+ check(Number.isInteger(offset)&&offset>=-840&&offset<=720,'Check your device time zone.')
+ return new Date(Date.now()-offset*60000).toISOString().slice(0,10)
+}
+function canChangeChallenge(entries,item,uid){
+ check(item?.kind==='challenge'&&item.user===uid,'Only the creator can change this challenge.',403)
+ check(!entries.some(e=>e.kind==='post'&&e.challengeId===item.id),'This challenge already has check-ins.',409)
+}
 async function sign(pathname,operation,mime){
  const options={pathname,validUntil:Date.now()+15*60000,...(mime?{allowedContentTypes:[mime],maximumSizeInBytes:100000000}:{})}
  const auth=await issueSignedToken({...options,operations:[operation]})
@@ -61,7 +69,7 @@ export function view(data,uid){
   const saved=data.entries.find(e=>e.user===u.id&&e.kind==='plan')
   if(saved)splits[u.id]=saved.plan.map(({title,names})=>({title,names}))
  }
- return {uid:self?uid:null,slot:uid,latest:self?latest(data,uid):{},playlist:self?.playlist||'',users,splits,entries:data.entries.filter(e=>e.user===uid||e.kind==='post'||e.kind==='reply').map(({media,...e})=>e)}
+ return {uid:self?uid:null,slot:uid,latest:self?latest(data,uid):{},playlist:self?.playlist||'',users,splits,entries:data.entries.filter(e=>e.user===uid||['post','reply','challenge'].includes(e.kind)).map(({media,...e})=>e)}
 }
 export async function change(data,uid,route,b){
  const entries=data.entries
@@ -81,9 +89,25 @@ export async function change(data,uid,route,b){
   setSubscription(data,uid,b)
   return
  }
+ if(route==='challenge'){
+  const today=challengeDay(b.offset)
+  const existing=b.id==null?null:entries.find(e=>e.id===b.id)
+  if(b.id!=null)canChangeChallenge(entries,existing,uid)
+  check(validName(b.title)&&typeof b.goal==='string'&&b.goal.trim()&&b.goal.length<=300,'Add a name and a daily goal.')
+  const start=b.start
+  check(typeof start==='string'&&/^\d{4}-\d\d-\d\d$/.test(start)&&Number.isFinite(Date.parse(start))&&new Date(start).toISOString().startsWith(start)&&start>=today&&start<'9999-12-26','Choose today or a future start date.')
+  const period=start.slice(0,7)
+  const others=entries.filter(e=>e.kind==='challenge'&&e!==existing&&e.start.startsWith(period))
+  check(others.length<2,'Your crew already has two challenges starting this month. Choose another month.',409)
+  const fields={title:b.title.trim(),goal:b.goal.trim(),start,end:new Date(Date.parse(start)+6*86400000).toISOString().slice(0,10)}
+  if(existing)Object.assign(existing,fields)
+  else add('challenge',fields)
+  return
+ }
  if(route==='delete'){
  const i=entries.findIndex(e=>e.id===b.id&&e.user===uid)
  check(i>=0,'Entry unavailable',404)
+ if(entries[i].kind==='challenge')canChangeChallenge(entries,entries[i],uid)
  const removed=entries.splice(i,1)[0]
  if(removed.kind==='post')data.entries=entries.filter(e=>e.kind!=='reply'||e.parent!==removed.id)
  return removed.media
@@ -128,9 +152,15 @@ export async function change(data,uid,route,b){
  check(validDate(b.date)&&Array.isArray(b.items)&&b.items.length>0&&b.items.length<=100&&b.items.every(i=>validName(i.name)&&['kg','min'].includes(i.unit)&&[i.sets,i.reps,i.weight].every(n=>Number.isFinite(n)&&n>=0&&n<=10000)&&Number.isInteger(i.sets)&&i.sets>0&&Number.isInteger(i.reps)&&i.reps>0&&(i.unit==='kg'||i.weight>0)))
  add('workout',{date:b.date,items:b.items})
  }else if(route==='post'){
- const caption=String(b.caption||'').trim(),challenge=b.challenge===true,media=b.media||null
- check(caption.length<=600&&(caption||media),'Add a caption, photo or video.')
- check(!challenge||(validToday(b.day)&&Number(b.day.slice(-2))<=7),'Challenge week has ended.')
+ const caption=String(b.caption||'').trim(),challengeId=b.challengeId??null,media=b.media||null
+ check(!b.challenge,'Refresh RepClub to choose a crew challenge.')
+ if(challengeId!==null){
+  const item=entries.find(e=>e.kind==='challenge'&&e.id===challengeId)
+  check(item,'This challenge is no longer available.',404)
+  check(b.day===challengeDay(b.offset)&&b.day>=item.start&&b.day<=item.end,'This challenge is not active today.')
+  check(!entries.some(e=>e.kind==='post'&&e.user===uid&&e.challengeId===challengeId&&e.day===b.day),'You already checked in today for this challenge.',409)
+ }
+ check(caption.length<=600&&(caption||media||challengeId!==null),'Add a caption, photo or video.')
  let mime=null
  if(media){
  check(typeof media==='string'&&media.startsWith('media/'+uid+'/')&&/^media\/[1-4]\/[a-f0-9-]{36}$/.test(media)&&!entries.some(e=>e.media===media))
@@ -138,7 +168,7 @@ export async function change(data,uid,route,b){
  check(obj.pathname===media&&types.includes(obj.contentType)&&obj.size<=100000000,'Upload unavailable.')
  mime=obj.contentType
  }
- add('post',{caption,challenge,media,mime,day:b.day})
+ add('post',{caption:caption||(!media?'Daily goal completed!':''),challengeId,media,mime,day:b.day})
  }else check(false)
 }
 export default async function handler(req,res){

@@ -1,5 +1,13 @@
 # RepClub
 
+## Crew challenges
+
+Open **Challenges** and choose **Create challenge**. Any member can set a title, daily goal and start date. The crew shares two slots per start month. Each challenge lasts seven days, including days that fall in the following month. Only the creator can edit or remove it while it has no check-ins.
+
+Check in from Challenges or select an active challenge when posting in Crew feed. Each member earns one credit per challenge per day. Deleting the post also removes that credit.
+
+## Installation
+
 Private four-person fitness tracker hosted on Vercel. Open your individual link in Safari or Chrome. Choose Add to Home Screen to install. If the app opens on the sign-in screen, paste your same personal link. Internet access is required.
 
 Each private link grants full access to one account. Share only with the designated person. Signing out clears the cookie on that browser. To revoke a link, replace its hash in the private store using a conditional write. Never commit links, credentials or member data.

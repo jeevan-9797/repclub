@@ -31,7 +31,7 @@ async function api(route,data){
    if(!result.ok)throw Error('Upload failed. Please try again.')
    media=upload.media
   }
-  data={media,caption:data.get('caption'),day:today,challenge:data.get('challenge')==='on'}
+  data={media,caption:data.get('caption'),day:dateAt(0),offset:new Date().getTimezoneOffset(),challengeId:Number(data.get('challengeId'))||null}
  }
  const body=JSON.stringify(data)
  let r=await fetch('/api/'+route,data?{method:'POST',headers,body}:{})
@@ -76,7 +76,8 @@ function go(name,fromBack=false){
    window.history[method]({section:name},'','/')
   }
  }
- page=name;offset=0;splitOwner=0;dates();render();window.scrollTo(0,0)
+ selectedMonth='';page=name;offset=0;splitOwner=0;dates();render();window.scrollTo(0,0)
+ if(name==='Challenges')refresh().catch(showError)
 }
 window.addEventListener('popstate',event=>{
  if(!uid)return
@@ -114,15 +115,6 @@ function chart(){
  return `<div class="line sub"><small>${metric==='Volume'?'Volume (kg)':'Workouts'}</small><small>${fmt(week[0])} – ${fmt(week[6])}</small></div>
  <div class="chart">${[0,1,2,3,4].map(i=>'<div class="rule" style="bottom:'+i*25+'%"><small>'+num(cap*i/4)+'</small></div>').join('')}${data.map((n,i)=>`<div class="bar"><div style="height:${100*n/cap}%" tabindex="0" aria-label="${days[i]} ${num(n)}" data-value="${num(n)}"></div><small class="${week[i]===today?'now':''}">${days[i].slice(0,3)}</small></div>`).join('')}</div>`
 }
-function challengeCard(){
- const [title,desc]=challenges[month]
- return `<section class="challenge line"><div class="tile">${icon('trophy')}</div><div><small>${fmt(today,{month:'long'})} 1–7 · Monthly challenge</small><h2>${title}</h2></div>${button('go:Challenges','View challenge','arrow-right','link')}</section>`
-}
-function challenge(){
- const current=new Date().getDate()<=7
- return challengeCard()+`<section><h2>${challenges[month][1]}</h2><p>Share a challenge post each day from the 1st through the 7th. Each day counts once per person.</p>${current?button('challenge','Share check-in','plus','primary'):'<p>This month’s challenge has ended.</p>'}
- ${users.map(u=>{let dates=new Set(entries.filter(e=>e.user===u.id&&e.challenge&&e.day.startsWith(today.slice(0,7))).map(e=>e.day));return '<div class="person">'+avatar(u.id)+esc(u.name)+'<b>'+dates.size+' / 7</b></div>'}).join('')}</section><section><h2>Up next · ${fmt(iso(new Date(new Date().getFullYear(),month+1,1)),{month:'long'})} 1–7</h2><h3>${challenges[(month+1)%12][0]}</h3>${challenges[(month+1)%12][1]}</section>`
-}
 function split(){
  const owner=users.find(u=>u.id===splitOwner)||me
  const mine=owner.id===uid,saved=db.splits?.[owner.id],weekPlan=mine?plan:saved||starter
@@ -150,7 +142,7 @@ function replies(post){
 function feed(){
  return '<div class="line"><p>Only your four members can see posts.</p>'+button('post','Share progress','camera','primary')+'</div>'+entries.filter(e=>e.kind==='post').map(e=>{
  const url='/api/media/'+e.id
- return `<section class="post" id="post-${e.id}"><div class="person">${avatar(e.user)}<div>${esc(users.find(u=>u.id===e.user)?.name)}<small>${new Date(e.created).toLocaleString()}${e.challenge?' · Monthly challenge':''}</small></div>${e.user===uid?button('delete:'+e.id,'','trash-2','push'):''}</div><p>${esc(e.caption)}</p>${e.mime?.startsWith('video')?'<video controls playsinline preload="metadata" src="'+url+'"></video>':e.mime?'<img loading="lazy" alt="Progress update" src="'+url+'">':''}${replies(e.id)}</section>`
+ return `<section class="post" id="post-${e.id}"><div class="person">${avatar(e.user)}<div>${esc(users.find(u=>u.id===e.user)?.name)}<small>${new Date(e.created).toLocaleString()}${challengeTag(e)}</small></div>${e.user===uid?button('delete:'+e.id,'','trash-2','push'):''}</div><p>${esc(e.caption)}</p>${e.mime?.startsWith('video')?'<video controls playsinline preload="metadata" src="'+url+'"></video>':e.mime?'<img loading="lazy" alt="Progress update" src="'+url+'">':''}${replies(e.id)}</section>`
  }).join('')+(!entries.some(e=>e.kind==='post')?'<section>Share the first photo or video with your crew.</section>':'')
 }
 function modal(title,html,action='',submit='Save'){
@@ -276,6 +268,12 @@ async function act(action){
  afterLogin=a==='delete'?'':action;return showProfiles()
  }
  switch(a){
+ case 'moveMonth':selectedMonth=i?shiftMonth(monthKey(),i):'';render();window.scrollTo(0,0);break
+ case 'newChallenge':editChallenge();break
+ case 'editChallenge':editChallenge(i);break
+ case 'removeChallenge':deleting=i;modal('Remove challenge?','<p>This frees a spot for another challenge.</p>','delete','Remove');break
+ case 'checkChallenge':composePost(i);break
+ case 'post':composePost();break
  case 'split':splitOwner=i;render();break
  case 'theme':selectAppearance(arg);break
  case 'reply':{
@@ -324,7 +322,6 @@ async function act(action){
  case 'set':rows.splice(i+1,0,{...rows[i],sets:1});drawRows();break
  case 'remove':rows.splice(i,1);drawRows();break
  case 'check':if(active)return toast('Already checked in today');await api('checkin',{date:today});await load();toast('Checked in for today!');break
- case 'post':case 'challenge':modal('Share with your crew',`<label>Photo or video · up to 100 MB<input name="file" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"></label><textarea name="caption" maxlength="600" rows="4" placeholder="How did today go?"></textarea>${new Date().getDate()<=7?'<label><input type="checkbox" name="challenge" '+(a==='challenge'?'checked':'')+'> '+challenges[month][0]+' · '+challenges[month][1]+'</label>':''}`,'post','Share progress');break
  case 'delete':deleting=i;modal('Delete '+(page==='Progress'?'entire workout':entries.find(e=>e.id===i)?.kind==='reply'?'reply':'post and replies')+'?','<p>This cannot be undone.</p>','delete','Delete');break
  }
 }
@@ -356,6 +353,9 @@ dialog.addEventListener('submit',async e=>{
  $('#error').textContent=''
  try{
  let body
+ if(kind==='challenge'){
+  body={id:Number(fd.get('id'))||null,title:fd.get('title').trim(),goal:fd.get('goal').trim(),start:fd.get('start'),offset:new Date().getTimezoneOffset()}
+ }
  if(kind==='reply')body={parent:Number(fd.get('parent')),text:fd.get('text')}
  if(kind==='rename')body={name:fd.get('name').trim()}
  if(kind==='chat'){
@@ -394,8 +394,10 @@ dialog.addEventListener('submit',async e=>{
  if(kind==='post'){if(fd.get('file').size>100000000)throw Error('Please select a file under 100 MB.');body=fd}
  await api(kind,body)
  dialog.close()
- if(kind==='post'&&page!=='Crew feed')go('Crew feed')
+ if(kind==='challenge')selectedMonth=body.start.slice(0,7)
  await load()
+ if(kind==='challenge')return toast(body.id?'Challenge updated':'Challenge created')
+ if(kind==='post'&&fd.get('challengeId'))return toast('Check-in shared with your crew')
  if(kind==='reply'){
   $('#post-'+body.parent+' .replies')?.scrollIntoView({block:'nearest'})
   return toast('Reply posted')
@@ -408,6 +410,7 @@ dialog.addEventListener('submit',async e=>{
 async function refresh(){
  if(dialog.open||document.hidden||[...document.querySelectorAll('video')].some(v=>!v.paused))return
  const next=await api('state')
+ if(dialog.open||document.hidden)return
  if(dateAt(0)!==today||JSON.stringify(next)!==JSON.stringify(db))await load()
 }
 document.addEventListener('visibilitychange',()=>refresh().catch(showError))

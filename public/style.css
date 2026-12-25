@@ -113,3 +113,23 @@ dialog.shortChat #room{padding-block:6px}
 .profileActions button{font-size:12px;gap:4px;flex-direction:row}
 dialog.shortChat #room{font-size:14px;padding-inline:6px}
 @media(max-width:400px){.profileActions{gap:4px 8px}.identity .avatar{width:48px;height:48px}}
+.challengeCalendar{max-width:420px;margin:0 auto 22px}
+.challengeCalendar button{padding:10px}
+.monthInfo strong{font-size:16px}
+.goals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:18px;align-items:start}
+.goalInvite{border:2px dashed #a6c58b;display:grid;justify-items:center;text-align:center;align-content:center;padding:32px 22px;min-height:260px}
+.goalInvite .tile{background:var(--lime);color:#183215;margin-bottom:14px}
+.goalInvite p{max-width:320px;margin-bottom:20px}
+.crewGoal h2{margin:15px 0 5px;font-size:22px}
+.crewGoal p{white-space:pre-wrap}
+.phase{padding:6px 10px;border:1px solid var(--line);border-radius:20px}
+.phase.running,.doneToday{background:#e3facb;color:#285215}
+.doneToday{display:flex;align-items:center;justify-content:center;gap:8px;border-radius:10px;padding:12px}
+.challengeMember{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.dayMarks{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:6px}
+.dayMarks span{border-radius:6px;text-align:center;background:var(--line);color:var(--muted);padding:5px 0;font-size:12px}
+.dayMarks .complete{color:#16200f;background:var(--lime);font-weight:900}
+.dayMarks .current{outline:1px solid #7ca747;color:inherit}
+.challengeTools{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:14px;margin-top:16px}
+@media(max-width:1050px){.goals{grid-template-columns:1fr}}
+@media(max-width:440px){.challengeMember{gap:9px}.challengeMember .avatar{width:32px;height:32px}.goalInvite{min-height:220px;padding:24px 16px}.challengeCalendar{margin-bottom:16px}.crewGoal h2{font-size:20px}}

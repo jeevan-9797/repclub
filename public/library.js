@@ -10,17 +10,3 @@ Timed:'Plank|Side Plank|Wall Sit|Dead Hang|Farmer Carry|Stretching|Yoga|Mobility
 Cardio:'Treadmill|Running|Walking|Cycling|Stationary Bike|Rowing Machine|Stair Climber|Elliptical|Jump Rope|Swimming|Air Bike|Incline Walk|Sprint Intervals|Sled Push|Boxing'
 }
 const library=Object.entries(groups).flatMap(([group,names])=>names.split('|').map(name=>({name,group,unit:['Timed','Cardio'].includes(group)?'min':'kg'})))
-const challenges=[
-['Fresh Start','Share one small habit you practiced today.'],
-['Buddy Boost','Give a teammate a shout-out for something specific.'],
-['Mobility Week','Share a stretch or mobility move from your day.'],
-['Outside Seven','Share a moment of movement outdoors.'],
-['Form Focus','Share a technique cue you practiced.'],
-['Step It Up','Post your daily step count or a walking highlight.'],
-['New Moves','Share a movement or variation you explored.'],
-['Balance Week','Post a balance exercise or a moment of recovery.'],
-['Core Week','Share a core movement you practiced or reviewed.'],
-['Cardio Mix','Share your favorite way to get moving today.'],
-['Small Wins','Post one personal win from today.'],
-['Finish Strong','Share a fitness lesson from your year.']
-]
