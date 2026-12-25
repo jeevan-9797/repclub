@@ -42,7 +42,10 @@ function latest(data,uid){
 }
 export function revision(data,uid){
  const peers=data.users.filter(u=>u.id!==uid).map(u=>u.id)
- return hash(JSON.stringify([0,...peers].map(to=>data.chats?.[conversation(data,uid,to)]?.at(-1)?.id)))
+ return hash(JSON.stringify([0,...peers].map(to=>{
+  const list=data.chats?.[conversation(data,uid,to)]
+  return [list?.length,list?.at(-1)?.id]
+ })))
 }
 async function dispatch(data,uid,route,body){
  const expired=await notify(data,uid,route,body)
@@ -54,18 +57,40 @@ async function dispatch(data,uid,route,body){
   await writeState(current,read.blob.etag)
  }catch(e){if(!(e instanceof BlobPreconditionFailedError))throw e}
 }
-export function messages(data,uid,to,before=Infinity){
+export function messages(data,uid,to,before=Infinity,limit=50){
  const room=conversation(data,uid,to)
  const list=data.chats?.[room]||[]
  const end=before===Infinity?list.length:list.findIndex(m=>m.id===before)
  check(end>=0,'Message unavailable',404)
- return {items:list.slice(Math.max(0,end-50),end),earlier:end>50,latest:latest(data,uid)}
+ check(Number.isSafeInteger(limit)&&limit>=1)
+ return {items:list.slice(Math.max(0,end-limit),end),earlier:end>limit,latest:latest(data,uid)}
+}
+function weeklyTotals(entries){
+ const totals={}
+ for(const w of entries){
+  if(w.kind!=='workout')continue
+  const monday=new Date(w.date+'T00:00:00Z')
+  monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7)
+  const week=monday.toISOString().slice(0,10)
+  const summary=(totals[w.user]??={})[week]??={workouts:0,volume:0,sets:0,minutes:0}
+  summary.workouts++
+  for(const item of w.items){
+   if(item.unit==='min')summary.minutes+=item.weight
+   else{
+    summary.sets+=item.sets
+    summary.volume+=item.weight*item.sets*item.reps
+   }
+  }
+ }
+ return totals
 }
 export function view(data,uid){
  const users=data.users.map(({id,name,avatar,photoVersion})=>({id,name,avatar,photoVersion,days:[...new Set(data.entries.filter(e=>e.user===id&&['workout','checkin'].includes(e.kind)).map(e=>e.date))]}))
  const self=data.users.find(u=>u.id===uid)
+ const totals=self?weeklyTotals(data.entries):{}
  const splits={}
  for(const u of users){
+  u.weeks=totals[u.id]||{}
   const saved=data.entries.find(e=>e.user===u.id&&e.kind==='plan')
   if(saved)splits[u.id]=saved.plan.map(({title,names})=>({title,names}))
  }
@@ -112,7 +137,13 @@ export async function change(data,uid,route,b){
  if(removed.kind==='post')data.entries=entries.filter(e=>e.kind!=='reply'||e.parent!==removed.id)
  return removed.media
  }
- if(route==='message'){
+ if(route==='unsend'){
+  const room=conversation(data,uid,b.to)
+  const history=data.chats?.[room]||[]
+  const index=history.findIndex(m=>m.id===b.id&&m.user===uid)
+  check(index>=0,'Only your own existing messages can be unsent.',403)
+  history.splice(index,1)
+ }else if(route==='message'){
  const room=conversation(data,uid,b.to)
  check(typeof b.text==='string'&&b.text.trim()&&b.text.length<=1000,'Enter 1–1,000 characters.')
  data.chats??={}
@@ -232,7 +263,7 @@ export default async function handler(req,res){
   await deliver(device,{kind:'test',recipient:uid})
   return res.json({ok:true})
  }
- if(route==='messages'&&write)return res.json(messages(data,uid,req.body.to,req.body.before))
+ if(route==='messages'&&write)return res.json(messages(data,uid,req.body.to,req.body.before,req.body.limit))
  if(route.startsWith('avatar/')){
  const member=data.users.find(u=>u.id===Number(route.split('/')[1]))
  check(member?.photo,'Missing avatar',404)
@@ -267,7 +298,7 @@ export default async function handler(req,res){
  try{
  await writeState(data,read.blob.etag)
  }catch(err){if(err instanceof BlobPreconditionFailedError)continue;throw err}
- if(route==='message')publish(data)
+ if(route==='message'||route==='unsend')publish(data)
  if(route==='message'||route==='post'||(route==='challenge'&&req.body.id==null)){
   waitUntil(dispatch(data,uid,route,req.body).catch(()=>console.error('Notification delivery unavailable')))
  }

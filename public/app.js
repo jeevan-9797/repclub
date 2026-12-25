@@ -77,7 +77,7 @@ function go(name,fromBack=false){
   }
  }
  selectedMonth='';page=name;offset=0;splitOwner=0;dates();render();window.scrollTo(0,0)
- if(name==='Challenges')refresh().catch(showError)
+ if(name==='Challenges'||name==='Progress')refresh().catch(showError)
 }
 window.addEventListener('popstate',event=>{
  if(!uid)return
@@ -127,9 +127,28 @@ function exercises(){return `<div class="line"><input id="search" placeholder="S
 function results(q='',group='All groups'){return catalog().filter(i=>(group==='All groups'||group===i.group)&&i.name.toLowerCase().includes(q.toLowerCase())).map(i=>`<div class="person"><div><b>${esc(i.name)}</b><small>${i.group}</small></div>${button('history:'+esc(i.name),'','chart-spline','push')}${button('log:'+esc(i.name),'Log','plus','outline')}</div>`).join('')||'No matches. Add a custom exercise.'}
 function workoutHistory(ws){return ws.map(w=>`<div class="record"><div class="line"><b>${fmt(w.date,{weekday:'short',month:'short',day:'numeric',year:'numeric'})}</b>${button('delete:'+w.id,'','trash-2')}</div>${w.items.filter(i=>!exercise||i.name===exercise).map(i=>'<p>'+esc(i.name)+' · '+(i.unit==='kg'?i.sets+' × '+i.reps+' reps · '+i.weight+' kg':i.weight+' min')+'</p>').join('')}</div>`).join('')||'<p>No sessions logged yet.</p>'}
 let diary=''
+let comparison='workouts'
+function compareCrew(){
+ const labels={workouts:'Workouts',volume:'Volume (kg)',sets:'Strength sets',minutes:'Timed minutes',days:'Active days'}
+ const lastWeek=days.map((_,i)=>dateAt(i-day+(offset-1)*7))
+ function score(u,dates){
+  return comparison==='days'?dates.filter(d=>u.days.includes(d)).length:u.weeks?.[dates[0]]?.[comparison]||0
+ }
+ const ranked=users.map(u=>({u,value:score(u,week),last:score(u,lastWeek)})).sort((a,b)=>b.value-a.value)
+ const max=ranked[0]?.value||1
+ return `<section class="compare"><div class="line"><h2>Crew comparison</h2>${icon('users')}</div>
+ <small>${fmt(week[0])} – ${fmt(week[6])} · Change from previous week</small>
+ <select id="compareMetric" aria-label="Compare crew by">${Object.entries(labels).map(([key,label])=>'<option value="'+key+'" '+(key===comparison?'selected':'')+'>'+label+'</option>').join('')}</select>
+ ${ranked.map(({u,value,last})=>{
+  const diff=Math.round((value-last)*100)/100
+  return `<div class="crewScore ${u.id===uid?'selfScore':''}">${avatar(u.id)}<div><b>${esc(u.name)}${u.id===uid?' (You)':''}</b><progress max="${max}" value="${value}" aria-label="${esc(u.name)} · ${labels[comparison]}"></progress></div><div><b>${num(value)}</b><small>${diff>0?'+':''}${num(diff)}</small></div></div>`
+ }).join('')}
+ <small>${comparison==='days'?'Gym check-ins and workout days count once per day.':'Your crew sees weekly totals. Individual workout entries stay private.'}</small></section>`
+}
 function progress(){
  const ws=workouts.filter(w=>(!diary||w.date===diary)&&(!exercise||w.items.some(i=>i.name===exercise))),items=ws.flatMap(w=>w.items.filter(i=>i.name===exercise))
  return `<section><div class="line">${button('prev','','chevron-left','outline')}<select id="metric"><option>Volume</option><option ${metric==='Workouts'?'selected':''}>Workouts</option></select>${offset?button('next','','chevron-right','outline'):'<span></span>'}</div>${chart()}</section>
+ ${compareCrew()}
  <section><div class="line"><h2>Workout history</h2>${button('workout','Log workout','plus','primary')}</div><select id="exercise"><option value="">All exercises</option>${catalog().map(i=>'<option '+(exercise===i.name?'selected':'')+'>'+esc(i.name)+'</option>').join('')}</select>
  <div class="line diary"><input id="diary" type="date" aria-label="Filter history by date" max="${today}" value="${diary}">${button('all','All dates','calendar-days','outline')}</div>
  ${diary?'<p>'+fmt(diary)+' · '+(me.days.includes(diary)?'Checked in':'No check-in')+'</p>':''}
@@ -307,7 +326,7 @@ function showProfiles(){
 }
 function sign(id){
  profile=id
- modal('Create your profile',avatar(id)+'<label>Your name<input required name="name" maxlength="22"></label><p>You’ll get an editable weekly split. Your crew sees your weekly split, activity dates, streaks and posts. Your workout logs and weights stay private.</p>','login','Join RepClub')
+ modal('Create your profile',avatar(id)+'<label>Your name<input required name="name" maxlength="22"></label><p>Your crew sees your weekly split, workout totals, activity dates, streaks and posts. Individual workout entries stay private.</p>','login','Join RepClub')
 }
 let deleting,afterLogin=''
 async function act(action){
@@ -353,6 +372,7 @@ async function act(action){
  case 'disablePush':await disablePush();await alerts();break
  case 'testPush':await testPush();break
  case 'older':await updateThread(true);break
+ case 'unsend':await unsend(arg);break
  case 'logout':await disablePush();await api('logout',{});dialog.close();location.replace('/');break
  case 'access':await signInWithLink($('#accessKey').value);break
  case 'profile':sign(i);break
@@ -396,6 +416,7 @@ document.addEventListener('change',e=>{
  if(el.id==='diary'&&el.validity.valid){diary=el.value;render()}
  if(el.id==='exercise'){exercise=el.value;render()}
  if(el.id==='metric'){metric=el.value;render()}
+ if(el.id==='compareMetric'){comparison=el.value;el.closest('.compare').outerHTML=compareCrew();icons()}
  if(el.dataset.field==='name'){
  let entry=el.closest('.entry'),i=+entry.dataset.index
  rows[i]=newRow(el.value.trim());entry.innerHTML=fields(i,rows[i]);icons()

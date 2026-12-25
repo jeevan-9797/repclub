@@ -126,15 +126,24 @@ function openChat(to){
 function bubble(m){
  const mine=m.user===uid,from=users.find(u=>u.id===m.user)
  const time=new Date(m.created).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
- return '<article class="bubble '+(mine?'mine':'')+'">'+(mine?'':avatar(m.user))+'<div><small>'+(mine?'You':esc(from?.name))+' · '+esc(time)+'</small><div>'+esc(m.text)+'</div></div></article>'
+ const action=mine?button('unsend:'+esc(m.id),'Unsend','','unsend'):''
+ return '<article class="bubble '+(mine?'mine':'')+'">'+(mine?'':avatar(m.user))+'<div><small>'+(mine?'You':esc(from?.name))+' · '+esc(time)+action+'</small><div>'+esc(m.text)+'</div></div></article>'
+}
+async function unsend(id){
+ const box=$('#thread'),to=+$('#room').value
+ if(!box.list?.some(m=>m.id===id&&m.user===uid))return
+ if(!confirm('Unsend this message? It will disappear for everyone in this chat.'))return
+ await api('unsend',{to,id})
+ if(box.isConnected)await updateThread()
 }
 async function updateThread(older=false,scroll=false){
  const box=$('#thread')
  if(!box||!dialog.open)return
  const epoch=++chatEpoch
  const to=+$('#room').value
- const before=older?box.list?.[0]?.id:undefined
- const {items,earlier,latest}=await api('messages',{to,before})
+ // Reconcile the entire visible history, including unsent messages on older pages.
+ const limit=Math.max(50,(box.list?.length||0)+(older?50:0))
+ const {items,earlier,latest}=await api('messages',{to,limit})
  if(epoch!==chatEpoch||!box.isConnected||!dialog.open)return
  db.latest=latest
  if(!older&&latest?.[to])try{localStorage.setItem('read-'+uid+'-'+to,latest[to])}catch{}
@@ -143,13 +152,11 @@ async function updateThread(older=false,scroll=false){
   option.textContent=(unread(option.value)?'● ':'')+name
  }
  updateBadge()
- const previous=box.list||[],last=previous.at(-1)?.id
- if(!older&&last&&last===items.at(-1)?.id)return
+ if(box.list?.length===items.length&&box.earlier===earlier&&items.every((m,i)=>m.id===box.list[i].id))return
  const oldHeight=box.scrollHeight,oldTop=box.scrollTop
  const nearEnd=oldHeight-box.clientHeight-oldTop<55
- const continuing=!older&&last&&items.some(m=>m.id===last)
- box.list=older?[...items,...previous]:continuing?[...previous,...items.slice(items.findIndex(m=>m.id===last)+1)]:items
- if(!continuing)box.earlier=earlier
+ box.list=items
+ box.earlier=earlier
  box.innerHTML=(box.earlier?button('older','Earlier messages','','link'):'')+(box.list.map(bubble).join('')||'<div class="emptyChat">'+icon('messages-square')+'<p>No messages yet</p></div>')
  icons()
  box.scrollTop=older?oldTop+box.scrollHeight-oldHeight:scroll||nearEnd?box.scrollHeight:oldTop

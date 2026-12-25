@@ -1,5 +1,9 @@
 # RepClub
 
+Progress shows a weekly crew comparison for workout count, strength sets, volume, timed minutes and active days. The week arrows change both the personal chart and the comparison. Individual workout records remain private.
+
+Use Unsend beside your own message and confirm to remove it from the conversation for everyone. This cannot recall a notification already delivered.
+
 ## Crew challenges
 
 Open **Challenges** and choose **Create challenge**. Any member can set a title, daily goal and start date. The crew shares two slots per start month. Each challenge lasts seven days, including days that fall in the following month. Only the creator can edit or remove it while it has no check-ins.
