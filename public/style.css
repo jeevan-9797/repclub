@@ -83,3 +83,33 @@ html[data-theme=dark]{color-scheme:dark;background:#0e1412}
 [data-theme=dark] #toast:not(:empty){background:#d9f8c6;color:#162811}
 @media(max-width:940px){[data-theme=dark] nav{background:var(--panel)}}
 [data-theme=dark] body nav button.selected{color:#132009}.splitMembers button>span.mascot{width:36px}.reply .push{align-self:center}
+#finder{position:relative;z-index:1}
+#finder #pick{margin:0;min-height:46px;font-size:16px}
+#matches{position:absolute;top:calc(100% + 6px);inset-inline:0;max-height:min(190px,35dvh);background:white;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 22px #0b251421;overflow:auto;overscroll-behavior:contain}
+#matches button{width:100%;min-height:48px;border-radius:0;justify-content:space-between;text-align:left;white-space:normal;padding:11px 13px;font-size:14px;border-bottom:1px solid var(--line)}
+#matches button:last-child{border-bottom:0}
+#matches span{overflow-wrap:anywhere}
+#matches small{white-space:nowrap}
+#matches button:is(:hover,:focus-visible,.highlight){background:#e9f8d4}
+#matches p{padding:5px 12px}
+[data-theme=dark] #matches{background:#1e2a24;box-shadow:0 10px 24px #0005}
+[data-theme=dark] #matches button:is(:hover,:focus-visible,.highlight){background:#31462c}
+#moves{margin-top:6px}
+html:has(dialog[open] #thread){overflow:hidden}
+dialog[open]:has(#thread){position:fixed;inset:var(--chat-top,0px) 0 auto;margin:0;width:100%;max-width:none;height:var(--chat-height,100dvh);max-height:none;border-radius:0;overflow:hidden;padding:0}
+#form[data-kind=chat]{height:100%;width:100%;margin:0 auto;max-width:1050px;grid-template-rows:auto auto auto minmax(0,1fr) auto auto;padding:max(10px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+#form[data-kind=chat] #thread{height:auto;min-height:0;grid-row:4;scrollbar-gutter:stable}
+#form[data-kind=chat] #message{min-height:46px}
+#form[data-kind=chat] .confirm{min-width:70px}
+#form[data-kind=chat] .emptyChat{display:grid;justify-items:center;align-content:center;height:100%;padding:0}
+dialog.shortChat #form[data-kind=chat]{gap:5px;padding-block:4px}
+dialog.shortChat #form[data-kind=chat]>.line{grid-column:2;grid-row:1;justify-content:end}
+dialog.shortChat #form[data-kind=chat]>.line h2{display:none}
+dialog.shortChat #form[data-kind=chat] .recipient{grid-column:1;grid-row:1}
+dialog.shortChat #form[data-kind=chat]>small{grid-row:2}
+dialog.shortChat #room{padding-block:6px}
+@media(max-width:600px){#form[data-kind=chat] #thread{margin-inline:-16px;border-radius:0;padding:14px 16px}}
+.profileActions{display:flex;gap:4px 12px;flex-wrap:wrap}.identity>div{min-width:0;overflow-wrap:anywhere}
+.profileActions button{font-size:12px;gap:4px;flex-direction:row}
+dialog.shortChat #room{font-size:14px;padding-inline:6px}
+@media(max-width:400px){.profileActions{gap:4px 8px}.identity .avatar{width:48px;height:48px}}

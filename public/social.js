@@ -94,6 +94,20 @@ document.addEventListener('visibilitychange',()=>document.hidden?stopChat():star
 window.addEventListener('pagehide',stopChat)
 window.addEventListener('pageshow',startChat)
 dialog.addEventListener('close',()=>{rememberDraft();stopChat()})
+function fitChat(){
+ const thread=$('#thread')
+ if(!dialog.open||!thread)return
+ const atEnd=thread.scrollHeight-thread.scrollTop-thread.clientHeight<55
+ const viewport=window.visualViewport
+ const height=viewport?.height||window.innerHeight
+ dialog.style.setProperty('--chat-height',height+'px')
+ dialog.style.setProperty('--chat-top',(viewport?.offsetTop||0)+'px')
+ dialog.classList.toggle('shortChat',height<470)
+ if(atEnd)thread.scrollTop=thread.scrollHeight
+}
+window.visualViewport?.addEventListener('resize',fitChat)
+window.visualViewport?.addEventListener('scroll',fitChat)
+window.addEventListener('resize',fitChat)
 function openChat(to){
  rememberDraft();stopChat()
  const rooms=[{id:0,name:'Everyone · Crew chat'},...users.filter(u=>u.id!==uid)]
@@ -103,6 +117,9 @@ function openChat(to){
  const options=rooms.map(r=>'<option value="'+r.id+'" '+(r.id===to?'selected':'')+'>'+esc(r.name)+'</option>').join('')
  modal('Messages','<div class="recipient">'+(to?avatar(to):'<span class="avatar mascot">'+icon('users')+'</span>')+'<select id="room" aria-label="Conversation">'+options+'</select></div><small>'+(to?'Direct chat with '+esc(recipient.name):'Shared with all four crew members')+'</small><div id="thread" role="log" aria-live="polite"><p>Loading messages…</p></div><label class="sr" for="message">Message</label><input id="message" data-thread="'+key+'" required autocomplete="off" maxlength="1000" placeholder="'+esc(to?'Message '+recipient.name:'Message everyone')+'" value="'+esc(drafts.get(key)||'')+'">','chat','Send')
  $('#form small').insertAdjacentHTML('beforeend','<span id="liveStatus">Connecting…</span>')
+ $('#form [data-action=close]').setAttribute('aria-label','Close chat')
+ $('#message').setAttribute('enterkeyhint','send')
+ fitChat()
  updateThread(false,true).catch(showError)
  startChat()
 }

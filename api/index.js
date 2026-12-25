@@ -72,6 +72,11 @@ export async function change(data,uid,route,b){
  return
  }
  check(data.users.some(u=>u.id===uid),'Create your profile first.',403)
+ if(route==='rename'){
+  check(validName(b.name)&&b.name.trim().length<=22&&!/[\r\n]/.test(b.name),'Use a name between 1 and 22 characters.')
+  data.users.find(u=>u.id===uid).name=b.name.trim()
+  return
+ }
  if(route==='subscription'){
   setSubscription(data,uid,b)
   return

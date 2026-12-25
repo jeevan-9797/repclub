@@ -159,7 +159,88 @@ function modal(title,html,action='',submit='Save'){
 }
 function options(){return '<datalist id="names">'+catalog().map(i=>'<option value="'+esc(i.name)+'">').join('')+'</datalist>'}
 function editDay(){
- modal('Edit '+days[selectedDay],`<label>Session name<input required id="title" maxlength="35" value="${esc(draft.title)}"></label><p>Use one exercise per line. Leave empty for a rest day.</p><div class="line"><input id="pick" list="names" placeholder="Find or type an exercise" maxlength="55">${button('append','Add','plus','outline')}</div>${options()}<textarea rows="7" id="moves" placeholder="Bench Press">${esc(draft.names.join('\n'))}</textarea>`,'plan','Save split')
+ modal('Edit '+days[selectedDay],`<label>Session name<input required id="title" maxlength="35" value="${esc(draft.title)}"></label><p>Tap a result to add it, or type a custom exercise and tap Add.</p>
+ <div id="finder"><div class="line"><input id="pick" type="search" aria-label="Find an exercise" aria-controls="matches" aria-expanded="false" autocomplete="off" enterkeyhint="search" placeholder="Find an exercise" maxlength="55">${button('append','Add','plus','outline')}</div>
+ <div id="matches" hidden></div></div>
+ <label>Exercises · one per line<textarea rows="6" id="moves" placeholder="Leave empty for a rest day">${esc(draft.names.join('\n'))}</textarea></label>`,'plan','Save split')
+ const input=$('#pick'),box=$('#matches'),moves=$('#moves'),finder=$('#finder')
+ const items=catalog()
+ const normalize=s=>s.toLowerCase().replace(/[-\s]+/g,' ').trim()
+ const viewport=window.visualViewport
+ function keepVisible(){
+  if(box.hidden||document.activeElement!==input)return
+  const top=viewport?.offsetTop||0
+  const bottom=top+(viewport?.height||innerHeight)
+  const overflow=box.getBoundingClientRect().bottom-bottom+8
+  const space=input.getBoundingClientRect().top-top-8
+  if(overflow>0&&space>0)dialog.scrollTop+=Math.min(overflow,space)
+ }
+ viewport?.addEventListener('resize',keepVisible)
+ dialog.addEventListener('close',()=>viewport?.removeEventListener('resize',keepVisible),{once:true})
+ let results=[],selected=-1
+ function hide(){
+  box.hidden=true
+  input.setAttribute('aria-expanded','false')
+  selected=-1
+ }
+ function search(){
+  const query=normalize(input.value)
+  const terms=query.replace(/\bbiceps\b/g,'bicep').replace(/\btriceps\b/g,'tricep').split(' ')
+  results=items.filter(({name,group})=>{
+   const text=normalize(name+' '+group)
+   return terms.every(word=>text.includes(word))
+  })
+  const rank=i=>normalize(i.name)===query?0:normalize(i.group)===query?1:normalize(i.name).startsWith(query)?2:3
+  if(query)results.sort((a,b)=>rank(a)-rank(b))
+  selected=-1
+  box.innerHTML=results.map((item,index)=>'<button type="button" data-choice="'+index+'"><span>'+esc(item.name)+'</span><small>'+esc(item.group)+'</small></button>').join('')||'<p>No matches. Tap Add to use this name.</p>'
+  box.hidden=false
+  box.scrollTop=0
+  input.setAttribute('aria-expanded','true')
+  keepVisible()
+ }
+ function append(name){
+  if(!name){input.focus();search();return}
+  const lines=moves.value.split('\n').filter(line=>line.trim())
+  if(lines.length>=40){$('#error').textContent='Use up to 40 exercises per day.';return}
+  $('#error').textContent=''
+  moves.value=[moves.value.trim(),name].filter(Boolean).join('\n')
+  input.value=''
+  hide()
+  input.blur()
+  moves.scrollTop=moves.scrollHeight
+ }
+ input.addEventListener('focus',search)
+ input.addEventListener('click',search)
+ input.addEventListener('input',search)
+ input.addEventListener('keydown',e=>{
+  if(e.isComposing)return
+  if(e.key==='Escape'&&!box.hidden){e.preventDefault();hide();return}
+  if(e.key==='Enter'){
+   e.preventDefault()
+   if(!input.value.trim()&&selected<0){search();return}
+   append(results[selected<0?0:selected]?.name||input.value.trim())
+  }
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+   e.preventDefault()
+   if(box.hidden)search()
+   if(!results.length)return
+   box.children[selected]?.classList.remove('highlight')
+   selected=Math.max(0,Math.min(results.length-1,selected+(e.key==='ArrowDown'?1:-1)))
+   box.children[selected].classList.add('highlight')
+   box.children[selected].scrollIntoView({block:'nearest'})
+  }
+ })
+ box.addEventListener('click',e=>{
+  const option=e.target.closest('button[data-choice]')
+  if(option)append(results[Number(option.dataset.choice)].name)
+ })
+ finder.querySelector('[data-action=append]').onclick=()=>{
+  const name=input.value.trim()
+  append(items.find(item=>normalize(item.name)===normalize(name))?.name||name)
+ }
+ $('#form').addEventListener('pointerdown',e=>{if(!finder.contains(e.target))hide()})
+ $('#form').addEventListener('focusin',e=>{if(!finder.contains(e.target))hide()})
 }
 function previous(name){return workouts.flatMap(w=>w.items).find(i=>i.name===name)}
 function newRow(name){
@@ -181,7 +262,7 @@ function log(names){
 }
 function showProfiles(){
  const modes=[['system','System','monitor'],['light','Light','sun'],['dark','Dark','moon']]
- modal('Settings','<div class="identity">'+avatar(uid)+'<div><b>'+esc(me.name)+'</b>'+button('picture','Change picture','camera','link')+'</div></div><h3>Appearance</h3><div class="themes">'+modes.map(([value,label,symbol])=>button('theme:'+value,label,symbol)).join('')+'</div>'+button('alerts','Phone notifications','bell','outline settingsAlert')+musicBar()+installHelp())
+ modal('Settings','<div class="identity">'+avatar(uid)+'<div><b>'+esc(me.name)+'</b><div class="profileActions">'+button('rename','Edit name','pencil','link')+button('picture','Change picture','camera','link')+'</div></div></div><h3>Appearance</h3><div class="themes">'+modes.map(([value,label,symbol])=>button('theme:'+value,label,symbol)).join('')+'</div>'+button('alerts','Phone notifications','bell','outline settingsAlert')+musicBar()+installHelp())
  selectAppearance(appearance)
 }
 function sign(id){
@@ -207,6 +288,10 @@ async function act(action){
  case 'go':diary='';exercise='';metric='Volume';go(arg);break
  case 'all':diary='';render();break
  case 'profiles':afterLogin='';showProfiles();break
+ case 'rename':
+  modal('Edit name','<label>Display name<input name="name" maxlength="22" required value="'+esc(me.name)+'"></label><p>Your crew will see this name on your profile, split, posts and messages.</p>','rename','Save name')
+  dialog.querySelector('[name=name]').select()
+  break
  case 'picture':choosePicture();break
  case 'playlist':editPlaylist();break
  case 'unlink':$('#spotify').value='';break
@@ -229,7 +314,6 @@ async function act(action){
  case 'prev':case 'next':offset+=a==='prev'?-1:1;dates();render();break
  case 'history':diary='';exercise=arg;go('Progress');break
  case 'edit':selectedDay=i;draft=structuredClone(plan[i]);editDay();break
- case 'append':{let input=$('#pick');if(input.value.trim())$('#moves').value=[$('#moves').value.trim(),input.value.trim()].filter(Boolean).join('\n');input.value='';input.focus();break}
  case 'workout':{
  const date=page==='Progress'&&diary||today
  log(plan[(new Date(date+'T12:00').getDay()+6)%7].names);$('#date').value=date;break
@@ -273,6 +357,7 @@ dialog.addEventListener('submit',async e=>{
  try{
  let body
  if(kind==='reply')body={parent:Number(fd.get('parent')),text:fd.get('text')}
+ if(kind==='rename')body={name:fd.get('name').trim()}
  if(kind==='chat'){
   const input=$('#message'),to=+$('#room').value
   const sent=input.value
@@ -297,7 +382,8 @@ dialog.addEventListener('submit',async e=>{
  if(kind==='login'){body={id:profile,...Object.fromEntries(fd)};exercise='';diary='';offset=0}
  if(kind==='delete')body={id:deleting}
  if(kind==='plan'){
- let updated=structuredClone(plan),names=($('#moves').value+'\n'+$('#pick').value).split('\n').map(n=>n.trim()).filter(Boolean)
+ if($('#pick').value.trim())throw Error('Select a result, tap Add for a custom exercise, or clear your search before saving.')
+ let updated=structuredClone(plan),names=$('#moves').value.split('\n').map(n=>n.trim()).filter(Boolean)
  if(names.length>40||names.some(n=>n.length>55))throw Error('Use up to 40 exercises, each up to 55 characters.')
  updated[selectedDay]={title:$('#title').value.trim()||'Rest day',names};body={plan:updated}
  }
@@ -314,6 +400,7 @@ dialog.addEventListener('submit',async e=>{
   $('#post-'+body.parent+' .replies')?.scrollIntoView({block:'nearest'})
   return toast('Reply posted')
  }
+ if(kind==='rename'){showProfiles();return}
  toast(({avatar:'Profile picture updated',playlist:body?.id?'Playlist linked':'Playlist removed',login:'Welcome to RepClub!',post:'Shared with your crew',delete:'Deleted',workout:'Workout saved',plan:'Split saved'})[kind])
  if(kind==='login'&&afterLogin){const action=afterLogin;afterLogin='';await act(action)}
  }catch(err){showError(err)}finally{save.disabled=false}
