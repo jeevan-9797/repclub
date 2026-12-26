@@ -1,5 +1,7 @@
 # RepClub
 
+**Progress → Crew comparison → Overall** ranks members by the average percentage change across their qualifying exercises in the selected period. Each exercise counts once, including negative or unchanged results. The score compares first and latest daily bests using kg for weighted exercises, reps for exercises logged entirely at 0 kg, and minutes for timed activities. Exercises need two logged days and a positive starting value. Tap a name to see the exact exercises included. Members may have different exercise counts and selections.
+
 Progress shows a weekly crew comparison for workout count, strength sets, volume, timed minutes and active days. Choose **By exercise** to see daily bests over 30 days, 90 days or all time. Tap a date to compare each member's heaviest set, highest-rep set or longest timed entry. Each weight and rep count comes from the same set. Days without entries have no points. The table below the graph always shows all-time bests and latest sets. Full workout logs remain private.
 
 The change below each graph compares each member’s first and latest daily best within the selected range. It follows the graph metric (kg, reps or minutes). Percentage change divides the difference by the starting value. A zero starting value shows only the absolute change. Two logged days are needed.

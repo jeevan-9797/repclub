@@ -128,25 +128,64 @@ function results(q='',group='All groups'){return catalog().filter(i=>(group==='A
 function workoutHistory(ws){return ws.map(w=>`<div class="record"><div class="line"><b>${fmt(w.date,{weekday:'short',month:'short',day:'numeric',year:'numeric'})}</b>${button('delete:'+w.id,'','trash-2')}</div>${w.items.filter(i=>!exercise||i.name===exercise).map(i=>'<p>'+esc(i.name)+' · '+(i.unit==='kg'?i.sets+' × '+i.reps+' reps · '+i.weight+' kg':i.weight+' min')+'</p>').join('')}</div>`).join('')||'<p>No sessions logged yet.</p>'}
 let diary=''
 let comparison='workouts'
-let compareLifts=false,selectedLift='kg:bench press'
+let comparisonTab='week',selectedLift='kg:bench press'
 let trendMetric='weight',trendDays=0,trendDate='',trendFocus=0
 const liftKey=lift=>(lift.unit==='min'?'min:':'kg:')+lift.name.toLowerCase()
-function changePercent(points){
+function rawPercent(points){
  if(points.length<2||points[0].value===0)return null
  const start=points[0].value
  const diff=Math.round((points.at(-1).value-start)*100)/100
- return Number((100*diff/start).toFixed(2))
+ return 100*diff/start
 }
+const roundedScore=n=>n===null?null:Number(n.toFixed(2))
+const changePercent=points=>roundedScore(rawPercent(points))
 function rankExercise(series,byChange){
- const rows=series.map(({u,points})=>{
+ return rankScores(series.map(({u,points})=>{
   const peak=points.reduce((best,p)=>!best||p.value>=best.value?p:best,null)
   return {u,points,peak,score:byChange?changePercent(points):peak?.value??null}
- }).sort((a,b)=>a.score===null?Number(b.score!==null):b.score===null?-1:b.score-a.score)
+ }))
+}
+function rankScores(rows){
+ rows.sort((a,b)=>a.score===null?Number(b.score!==null):b.score===null?-1:b.score-a.score)
  let rank=0
  return rows.map((row,i)=>{
   if(!i||row.score!==rows[i-1].score)rank=i+1
   return {...row,rank:row.score===null?null:rank}
  })
+}
+function overallScores(members,lifts,cutoff){
+ return rankScores(members.map(u=>{
+  const parts=[]
+  for(const lift of lifts){
+   const log=lift.daily?.[u.id]||{}
+   const dates=Object.keys(log).filter(d=>d>=cutoff).sort()
+   if(dates.length<2)continue
+   const bodyweight=lift.unit==='kg'&&dates.every(d=>log[d].weight[0]===0)
+   const value=d=>bodyweight?log[d].reps[1]:log[d].weight[0]
+   const start=value(dates[0]),end=value(dates.at(-1))
+   const percent=rawPercent([{value:start},{value:end}])
+   if(percent!==null)parts.push({name:lift.name,unit:bodyweight?'reps':lift.unit,start,end,percent})
+  }
+  const score=parts.length?roundedScore(parts.reduce((sum,p)=>sum+p.percent,0)/parts.length):null
+  return {u,parts,score}
+ }))
+}
+function periodPicker(){
+ return `<select id="trendDays" aria-label="Comparison period">${[30,90,0].map(n=>'<option value="'+n+'" '+(trendDays===n?'selected':'')+'>'+(n?n+' days':'All time')+'</option>').join('')}</select>`
+}
+function overallBoard(){
+ const rows=overallScores(users,db.lifts||[],trendDays?dateAt(1-trendDays):'')
+ const percent=n=>(n>0?'+':'')+num(n)+'%'
+ return `<div class="overallBoard"><div class="line"><h3>Overall improvement</h3>${periodPicker()}</div>
+ <small>Average percentage change across exercises. Tap a member to see the breakdown.</small>
+ ${rows.map(({u,rank,score,parts})=>`<details class="overallMember">
+ <summary><span class="rankMark${rank===1&&score>0?' rankWinner':''}">${rank?'#'+rank:'—'}</span>
+ <div class="rankBody"><b>${esc(u.name)}${u.id===uid?' (You)':''}</b>
+ <small>${parts.length?parts.length+' exercise'+(parts.length===1?'':'s'):'No qualifying exercises'}</small></div>
+ <strong>${score===null?'Unranked':percent(score)}</strong>${icon('chevron-down')}</summary>
+ ${parts.map(p=>`<div class="overallPart"><div class="rankBody"><b>${esc(p.name)}</b><small>${num(p.start)} → ${num(p.end)} ${p.unit}</small></div><b>${percent(roundedScore(p.percent))}</b></div>`).join('')||'<p>Log the same exercise on two different days with a starting value above zero.</p>'}
+ </details>`).join('')}
+ <small>Each exercise counts once, including declines. We compare the first and latest daily best using kg for lifts, reps for bodyweight exercises and minutes for timed exercises. Each needs two logged days and a positive starting value.</small></div>`
 }
 function periodChange(points,unit){
  if(!points.length)return '<small>No logs in this period</small>'
@@ -183,7 +222,7 @@ function exerciseTrend(lift){
  const daily=lift.daily||{}
  const dates=[...new Set(Object.values(daily).flatMap(log=>Object.keys(log)))].filter(d=>d>=cutoff).sort()
  const controls=`<div class="trendControls">${timed?'<b>Longest time (min)</b>':`<select id="trendMetric" aria-label="Daily best by"><option value="weight">Weight (kg)</option><option value="reps" ${metric==='reps'?'selected':''}>Reps</option></select>`}
- <select id="trendDays" aria-label="Graph period">${[30,90,0].map(n=>'<option value="'+n+'" '+(trendDays===n?'selected':'')+'>'+(n?n+' days':'All time')+'</option>').join('')}</select></div>`
+ ${periodPicker()}</div>`
  if(!dates.length)return controls+'<p>No entries in this period. Try All time.</p>'
  const index=dates.includes(trendDate)?dates.indexOf(trendDate):dates.length-1
  const selected=dates[index],first=Date.parse(dates[0]),span=Date.parse(dates.at(-1))-first
@@ -246,8 +285,9 @@ function liftBoard(){
 }
 function compareCrew(){
  const header=`<section class="compare"><div class="line"><h2>Crew comparison</h2>${icon('users')}</div>
- <div class="compareTabs">${button('compare:week','Weekly totals','',compareLifts?'outline':'primary')}${button('compare:lifts','By exercise','',compareLifts?'primary':'outline')}</div>`
- if(compareLifts)return header+liftBoard()+'</section>'
+ <div class="compareTabs">${Object.entries({week:'Weekly',lifts:'By exercise',overall:'Overall'}).map(([tab,label])=>button('compare:'+tab,label,'',comparisonTab===tab?'primary':'outline')).join('')}</div>`
+ if(comparisonTab==='overall')return header+overallBoard()+'</section>'
+ if(comparisonTab==='lifts')return header+liftBoard()+'</section>'
  const labels={workouts:'Workouts',volume:'Volume (kg)',sets:'Strength sets',minutes:'Timed minutes',days:'Active days'}
  const lastWeek=days.map((_,i)=>dateAt(i-day+(offset-1)*7))
  function score(u,dates){
@@ -492,7 +532,7 @@ async function act(action){
  case 'testPush':await testPush();break
  case 'older':await updateThread(true);break
  case 'unsend':await unsend(arg);break
- case 'compare':compareLifts=arg==='lifts';$('.compare').outerHTML=compareCrew();icons();break
+ case 'compare':comparisonTab=arg;$('.compare').outerHTML=compareCrew();icons();break
  case 'trend':trendDate=arg;redrawTrend();break
  case 'highlight':trendFocus=trendFocus===i?0:i;redrawTrend();break
  case 'logout':await disablePush();await api('logout',{});dialog.close();location.replace('/');break
@@ -541,7 +581,11 @@ document.addEventListener('change',e=>{
  if(el.id==='compareMetric'){comparison=el.value;el.closest('.compare').outerHTML=compareCrew();icons()}
  if(el.id==='crewLift'){selectedLift=el.value;trendDate='';trendFocus=0;el.closest('.compare').outerHTML=compareCrew();icons()}
  if(el.id==='trendMetric'){trendMetric=el.value;redrawTrend()}
- if(el.id==='trendDays'){trendDays=+el.value;trendDate='';redrawTrend()}
+ if(el.id==='trendDays'){
+  trendDays=+el.value;trendDate=''
+  if(comparisonTab==='overall'){$('.overallBoard').outerHTML=overallBoard();icons()}
+  else redrawTrend()
+ }
  if(el.dataset.field==='name'){
  let entry=el.closest('.entry'),i=+entry.dataset.index
  rows[i]=newRow(el.value.trim());entry.innerHTML=fields(i,rows[i]);icons()

@@ -44,3 +44,15 @@ assert.deepEqual(standings(logs,true),[[1,50,1],[2,50,1],[0,5,3],[3,null,null]])
 assert.deepEqual(standings([[0,10],[],[50,45],[30,30]],true),[[3,0,1],[2,-10,2],[0,null,null],[1,null,null]])
 assert.deepEqual(standings([[],[0],[25,20]],false),[[2,25,1],[1,0,2],[0,null,null]])
 console.log('Exercise leaderboards, tied places and unranked members passed.')
+
+const members=[1,2,3,4].map(id=>({id}))
+const daily=(values,body=false)=>Object.fromEntries(values.map((n,i)=>['2026-01-0'+(i+1),{weight:[body?0:n,1],reps:[0,n]}]))
+const combined=[
+ {name:'Bench',unit:'kg',daily:{1:daily([40,45,60]),2:daily([80,100]),3:daily([0,10]),4:daily([20])}},
+ {name:'Run',unit:'min',daily:{1:daily([20,15]),2:daily([20,25])}},
+ {name:'Push-up',unit:'kg',daily:{3:daily([8,10],true)}}
+]
+const overall=cutoff=>Array.from(browser.overallScores(members,combined,cutoff),r=>[r.u.id,r.score,r.rank,r.parts.length])
+assert.deepEqual(overall(''),[[2,25,1,2],[3,25,1,1],[1,12.5,3,2],[4,null,null,0]])
+assert.deepEqual(overall('2026-01-02'),[[1,33.33,1,1],[2,null,null,0],[3,null,null,0],[4,null,null,0]])
+console.log('Overall ranking, period boundaries, mixed units, declines and equal weighting passed.')
