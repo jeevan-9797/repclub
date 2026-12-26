@@ -128,7 +128,23 @@ function results(q='',group='All groups'){return catalog().filter(i=>(group==='A
 function workoutHistory(ws){return ws.map(w=>`<div class="record"><div class="line"><b>${fmt(w.date,{weekday:'short',month:'short',day:'numeric',year:'numeric'})}</b>${button('delete:'+w.id,'','trash-2')}</div>${w.items.filter(i=>!exercise||i.name===exercise).map(i=>'<p>'+esc(i.name)+' · '+(i.unit==='kg'?i.sets+' × '+i.reps+' reps · '+i.weight+' kg':i.weight+' min')+'</p>').join('')}</div>`).join('')||'<p>No sessions logged yet.</p>'}
 let diary=''
 let comparison='workouts'
+let compareLifts=false,selectedLift='bench press'
+function liftBoard(){
+ const lifts=db.lifts||[]
+ if(!lifts.length)return '<p>Log a strength exercise to compare weights and reps with your crew.</p>'
+ const lift=lifts.find(l=>l.name.toLowerCase()===selectedLift)||lifts[0]
+ const ranked=users.map(u=>({u,...lift.results[u.id]})).sort((a,b)=>
+  (b.best?.weight??-1)-(a.best?.weight??-1)||(b.best?.reps||0)-(a.best?.reps||0))
+ const setCell=s=>s?`<div><b>${num(s.weight)} kg</b><span>${s.reps} ${s.reps===1?'rep':'reps'}</span><small>${fmt(s.date,{day:'numeric',month:'short',year:'2-digit'})}</small></div>`:'<div>—</div>'
+ return `<label>Exercise<select id="crewLift">${lifts.map(l=>`<option value="${esc(l.name.toLowerCase())}" ${l===lift?'selected':''}>${esc(l.name)}</option>`).join('')}</select></label>
+ <div class="liftRow"><small>Member</small><small>Best ever</small><small>Last set</small></div>
+ ${ranked.map(({u,best,latest})=>`<div class="liftRow"><div>${avatar(u.id)}<b>${esc(u.name)}${u.id===uid?' (You)':''}</b>${best?'':'<small>No log yet</small>'}</div>${setCell(best)}${setCell(latest)}</div>`).join('')}
+ <small>Best ever uses the heaviest set. At the same weight, more reps wins. Last set is from the most recent workout.</small>`
+}
 function compareCrew(){
+ const header=`<section class="compare"><div class="line"><h2>Crew comparison</h2>${icon('users')}</div>
+ <div class="compareTabs">${button('compare:week','Weekly totals','',compareLifts?'outline':'primary')}${button('compare:lifts','By exercise','',compareLifts?'primary':'outline')}</div>`
+ if(compareLifts)return header+liftBoard()+'</section>'
  const labels={workouts:'Workouts',volume:'Volume (kg)',sets:'Strength sets',minutes:'Timed minutes',days:'Active days'}
  const lastWeek=days.map((_,i)=>dateAt(i-day+(offset-1)*7))
  function score(u,dates){
@@ -136,14 +152,14 @@ function compareCrew(){
  }
  const ranked=users.map(u=>({u,value:score(u,week),last:score(u,lastWeek)})).sort((a,b)=>b.value-a.value)
  const max=ranked[0]?.value||1
- return `<section class="compare"><div class="line"><h2>Crew comparison</h2>${icon('users')}</div>
+ return `${header}
  <small>${fmt(week[0])} – ${fmt(week[6])} · Change from previous week</small>
  <select id="compareMetric" aria-label="Compare crew by">${Object.entries(labels).map(([key,label])=>'<option value="'+key+'" '+(key===comparison?'selected':'')+'>'+label+'</option>').join('')}</select>
  ${ranked.map(({u,value,last})=>{
   const diff=Math.round((value-last)*100)/100
   return `<div class="crewScore ${u.id===uid?'selfScore':''}">${avatar(u.id)}<div><b>${esc(u.name)}${u.id===uid?' (You)':''}</b><progress max="${max}" value="${value}" aria-label="${esc(u.name)} · ${labels[comparison]}"></progress></div><div><b>${num(value)}</b><small>${diff>0?'+':''}${num(diff)}</small></div></div>`
  }).join('')}
- <small>${comparison==='days'?'Gym check-ins and workout days count once per day.':'Your crew sees weekly totals. Individual workout entries stay private.'}</small></section>`
+ <small>${comparison==='days'?'Gym check-ins and workout days count once per day.':'Your crew sees weekly totals and your best and latest set for each lift.'}</small></section>`
 }
 function progress(){
  const ws=workouts.filter(w=>(!diary||w.date===diary)&&(!exercise||w.items.some(i=>i.name===exercise))),items=ws.flatMap(w=>w.items.filter(i=>i.name===exercise))
@@ -326,7 +342,7 @@ function showProfiles(){
 }
 function sign(id){
  profile=id
- modal('Create your profile',avatar(id)+'<label>Your name<input required name="name" maxlength="22"></label><p>Your crew sees your weekly split, workout totals, activity dates, streaks and posts. Individual workout entries stay private.</p>','login','Join RepClub')
+ modal('Create your profile',avatar(id)+'<label>Your name<input required name="name" maxlength="22"></label><p>Your crew sees your weekly split, workout totals, best and latest sets for each lift, activity dates, streaks and posts.</p>','login','Join RepClub')
 }
 let deleting,afterLogin=''
 async function act(action){
@@ -373,6 +389,7 @@ async function act(action){
  case 'testPush':await testPush();break
  case 'older':await updateThread(true);break
  case 'unsend':await unsend(arg);break
+ case 'compare':compareLifts=arg==='lifts';$('.compare').outerHTML=compareCrew();icons();break
  case 'logout':await disablePush();await api('logout',{});dialog.close();location.replace('/');break
  case 'access':await signInWithLink($('#accessKey').value);break
  case 'profile':sign(i);break
@@ -417,6 +434,7 @@ document.addEventListener('change',e=>{
  if(el.id==='exercise'){exercise=el.value;render()}
  if(el.id==='metric'){metric=el.value;render()}
  if(el.id==='compareMetric'){comparison=el.value;el.closest('.compare').outerHTML=compareCrew();icons()}
+ if(el.id==='crewLift'){selectedLift=el.value;el.closest('.compare').outerHTML=compareCrew();icons()}
  if(el.dataset.field==='name'){
  let entry=el.closest('.entry'),i=+entry.dataset.index
  rows[i]=newRow(el.value.trim());entry.innerHTML=fields(i,rows[i]);icons()

@@ -1,6 +1,6 @@
 # RepClub
 
-Progress shows a weekly crew comparison for workout count, strength sets, volume, timed minutes and active days. The week arrows change both the personal chart and the comparison. Individual workout records remain private.
+Progress shows a weekly crew comparison for workout count, strength sets, volume, timed minutes and active days. The week arrows change the personal chart and weekly comparison. Choose **By exercise** to compare each member's best and latest sets across all dates, including custom lifts. Both show weight, reps and date. The heaviest set wins, with reps breaking ties. Full workout logs remain private.
 
 Use Unsend beside your own message and confirm to remove it from the conversation for everyone. This cannot recall a notification already delivered.
 

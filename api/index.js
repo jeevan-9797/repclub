@@ -84,6 +84,27 @@ function weeklyTotals(entries){
  }
  return totals
 }
+function liftSummaries(entries){
+ const lifts=new Map()
+ // Entries are newest first. Visit the last set first for same-day ties.
+ for(const w of entries){
+  if(w.kind!=='workout')continue
+  for(let i=w.items.length-1;i>=0;i--){
+   const item=w.items[i]
+   if(item.unit!=='kg')continue
+   const name=item.name.trim().replace(/\s+/g,' '),key=name.toLowerCase()
+   if(!lifts.has(key))lifts.set(key,{name,results:{}})
+   const results=lifts.get(key).results
+   const set={weight:item.weight,reps:item.reps,date:w.date}
+   const record=results[w.user]??={best:set,latest:set}
+   if(set.date>record.latest.date)record.latest=set
+   const best=record.best
+   if(set.weight>best.weight||set.weight===best.weight&&
+    (set.reps>best.reps||set.reps===best.reps&&set.date>best.date))record.best=set
+  }
+ }
+ return [...lifts.values()].sort((a,b)=>a.name.localeCompare(b.name))
+}
 export function view(data,uid){
  const users=data.users.map(({id,name,avatar,photoVersion})=>({id,name,avatar,photoVersion,days:[...new Set(data.entries.filter(e=>e.user===id&&['workout','checkin'].includes(e.kind)).map(e=>e.date))]}))
  const self=data.users.find(u=>u.id===uid)
@@ -94,7 +115,7 @@ export function view(data,uid){
   const saved=data.entries.find(e=>e.user===u.id&&e.kind==='plan')
   if(saved)splits[u.id]=saved.plan.map(({title,names})=>({title,names}))
  }
- return {uid:self?uid:null,slot:uid,latest:self?latest(data,uid):{},playlist:self?.playlist||'',users,splits,entries:data.entries.filter(e=>e.user===uid||['post','reply','challenge'].includes(e.kind)).map(({media,...e})=>e)}
+ return {uid:self?uid:null,slot:uid,latest:self?latest(data,uid):{},playlist:self?.playlist||'',users,splits,lifts:self?liftSummaries(data.entries):[],entries:data.entries.filter(e=>e.user===uid||['post','reply','challenge'].includes(e.kind)).map(({media,...e})=>e)}
 }
 export async function change(data,uid,route,b){
  const entries=data.entries

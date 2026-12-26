@@ -95,3 +95,24 @@ assert.equal(view(data,2).splits[2][0].title,'Leg day')
 await assert.rejects(change(data,2,'rename',{name:'  '}))
 await assert.rejects(change(data,2,'rename',{name:'x'.repeat(23)}))
 console.log('Display name ownership and validation passed.')
+
+const lifts={users:data.users,entries:[],seq:0}
+const bench=(weight,reps)=>({name:'Bench Press',unit:'kg',sets:1,weight,reps})
+await change(lifts,1,'workout',{date,items:[bench(80,3),bench(80,5),bench(65,10)]})
+await change(lifts,1,'workout',{date:'2020-01-01',items:[bench(70,14)]})
+await change(lifts,2,'workout',{date,items:[
+ {...bench(50,9),name:'bench   press'}, {...bench(0,11),name:'Push-Up'},
+ {name:'Running',unit:'min',sets:1,reps:1,weight:20}
+]})
+const other=view(lifts,3)
+assert.equal(other.entries.length,0)
+assert.equal(other.lifts.length,2)
+const results=other.lifts[0].results
+assert.deepEqual(results[1],{best:{weight:80,reps:5,date},latest:{weight:65,reps:10,date}})
+assert.deepEqual(results[2].latest,{weight:50,reps:9,date})
+assert.equal(results[3],undefined)
+assert.equal(other.lifts[1].results[2].best.weight,0)
+assert.deepEqual(view(lifts,99).lifts,[])
+await change(lifts,1,'delete',{id:1})
+assert.equal(view(lifts,2).lifts[0].results[1].best.weight,70)
+console.log('Paired lift records, ties, backdated logs, bodyweight and deletion passed.')
