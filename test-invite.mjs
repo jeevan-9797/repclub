@@ -34,3 +34,13 @@ assert.match(changeFor([20,30],'min'),/\+10 min · \+50%/)
 assert.match(changeFor([0]),/One day logged/)
 assert.match(changeFor([]),/No logs/)
 console.log('Period changes, zero baselines and missing history passed.')
+
+const standings=(logs,byChange)=>Array.from(browser.rankExercise(
+ logs.map((values,u)=>({u,points:values.map(value=>({value}))})),byChange
+),({u,score,rank})=>[u,score,rank])
+const logs=[[80,100,84],[40,60],[50,75],[100]]
+assert.deepEqual(standings(logs,false),[[0,100,1],[3,100,1],[2,75,3],[1,60,4]])
+assert.deepEqual(standings(logs,true),[[1,50,1],[2,50,1],[0,5,3],[3,null,null]])
+assert.deepEqual(standings([[0,10],[],[50,45],[30,30]],true),[[3,0,1],[2,-10,2],[0,null,null],[1,null,null]])
+assert.deepEqual(standings([[],[0],[25,20]],false),[[2,25,1],[1,0,2],[0,null,null]])
+console.log('Exercise leaderboards, tied places and unranked members passed.')

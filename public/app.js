@@ -131,17 +131,51 @@ let comparison='workouts'
 let compareLifts=false,selectedLift='kg:bench press'
 let trendMetric='weight',trendDays=0,trendDate='',trendFocus=0
 const liftKey=lift=>(lift.unit==='min'?'min:':'kg:')+lift.name.toLowerCase()
+function changePercent(points){
+ if(points.length<2||points[0].value===0)return null
+ const start=points[0].value
+ const diff=Math.round((points.at(-1).value-start)*100)/100
+ return Number((100*diff/start).toFixed(2))
+}
+function rankExercise(series,byChange){
+ const rows=series.map(({u,points})=>{
+  const peak=points.reduce((best,p)=>!best||p.value>=best.value?p:best,null)
+  return {u,points,peak,score:byChange?changePercent(points):peak?.value??null}
+ }).sort((a,b)=>a.score===null?Number(b.score!==null):b.score===null?-1:b.score-a.score)
+ let rank=0
+ return rows.map((row,i)=>{
+  if(!i||row.score!==rows[i-1].score)rank=i+1
+  return {...row,rank:row.score===null?null:rank}
+ })
+}
 function periodChange(points,unit){
  if(!points.length)return '<small>No logs in this period</small>'
  const start=points[0],end=points.at(-1)
  if(points.length===1)return '<small>'+num(start.value)+' '+unit+' · One day logged</small>'
  const diff=Math.round((end.value-start.value)*100)/100
  const signed=n=>(n>0?'+':'')+num(n)
- const percent=start.value===0?'No % from zero':signed(100*diff/start.value)+'%'
+ const percent=start.value===0?'No % from zero':signed(changePercent(points))+'%'
  const label=d=>fmt(d,start.d.slice(0,4)===end.d.slice(0,4)?undefined:{month:'short',day:'numeric',year:'2-digit'})
  return `<div class="changeValues"><b>${num(start.value)} → ${num(end.value)} ${unit}</b>
  <strong class="${diff>0?'gain':diff<0?'loss':''}">${signed(diff)} ${unit} · ${percent}</strong></div>
  <small>${label(start.d)} – ${label(end.d)}</small>`
+}
+function exerciseLeaderboard(series,unit){
+ const title=unit==='kg'?'Heaviest lift':unit==='min'?'Longest time':'Most reps'
+ const label=u=>esc(u.name)+(u.id===uid?' (You)':'')
+ const place=(rank,winner)=>`<span class="rankMark${winner?' rankWinner':''}" aria-label="${rank?'Rank '+rank:'Unranked'}">${rank?'#'+rank:'—'}</span>`
+ const peaks=rankExercise(series,false),changes=rankExercise(series,true)
+ const positive=changes[0]?.score>0
+ return `<div class="periodChanges"><div class="line"><h3>Leaderboard</h3><small>${trendDays?'Last '+trendDays+' days':'All time'}</small></div>
+ <div class="rankBoards"><div class="rankBoard peaks"><h4>${icon('trophy')}${title}</h4>
+ ${peaks.map(({u,rank,peak})=>`<div class="rankEntry">${place(rank,rank===1)}
+ <div class="rankBody"><b>${label(u)}</b>${peak?'<small>'+fmt(peak.d,{day:'numeric',month:'short',year:'numeric'})+'</small>':''}</div>
+ ${peak?'<strong>'+num(peak.value)+' '+unit+'</strong>':'<small>No logs</small>'}</div>`).join('')}</div>
+ <div class="rankBoard gains"><h4>${icon('trending-up')}${positive?'Most improved':'Percentage change'}</h4>
+ <small>First to latest daily best · ${unit}</small>
+ ${changes.map(({u,rank,points})=>`<div class="rankEntry">${place(rank,rank===1&&positive)}
+ <div class="rankBody changeRow member${u.id}"><b>${label(u)}</b>${periodChange(points,unit)}</div></div>`).join('')}
+ <small>Percentage ranks need two logged days and a starting value above zero. Equal scores share a rank.</small></div></div></div>`
 }
 function exerciseTrend(lift){
  const timed=lift.unit==='min',metric=timed?'weight':trendMetric
@@ -189,10 +223,7 @@ function exerciseTrend(lift){
  <button type="button" aria-label="Next logged day" class="outline" ${index===dates.length-1?'disabled':''} data-action="trend:${dates[index+1]}">${icon('chevron-right')}</button></div>
  <div class="trendKey">${series.map(({u,pair})=>`<button type="button" class="member${u.id}" data-action="highlight:${u.id}" aria-pressed="${trendFocus===u.id}"><b>${esc(u.name)}${u.id===uid?' (You)':''}</b><small>${pair?num(pair[0])+(timed?' min':' kg × '+pair[1]+' reps'):'No log'}</small></button>`).join('')}</div>
  <small>${span?'Tap a date to compare or a name to highlight.':'One day logged. Lines appear after a second day.'} Each point shows the day’s ${timed?'longest time':metric==='weight'?'heaviest set':'set with the most reps'}.</small>
- <div class="periodChanges"><h3>Change · ${trendDays?'Last '+trendDays+' days':'All time'}</h3>
- <small>Each member’s first and latest daily best in this period</small>
- ${series.map(({u,points})=>`<div class="changeRow member${u.id}"><b>${esc(u.name)}${u.id===uid?' (You)':''}</b>
- ${periodChange(points,timed?'min':metric==='reps'?'reps':'kg')}</div>`).join('')}</div>`
+ ${exerciseLeaderboard(series,timed?'min':metric==='reps'?'reps':'kg')}`
 }
 function redrawTrend(){
  const lift=db.lifts.find(l=>liftKey(l)===$('#crewLift').value)

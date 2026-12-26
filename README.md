@@ -4,6 +4,8 @@ Progress shows a weekly crew comparison for workout count, strength sets, volume
 
 The change below each graph compares each member’s first and latest daily best within the selected range. It follows the graph metric (kg, reps or minutes). Percentage change divides the difference by the starting value. A zero starting value shows only the absolute change. Two logged days are needed.
 
+The leaderboard ranks each member's highest single result in the selected period and their percentage change separately. Select Weight for the heaviest lift, Reps for the most reps or a timed exercise for the longest time. Equal displayed scores share a rank. The improvement winner is highlighted only for a positive change.
+
 Use Unsend beside your own message and confirm to remove it from the conversation for everyone. This cannot recall a notification already delivered.
 
 ## Crew challenges
