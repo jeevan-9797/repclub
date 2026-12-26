@@ -64,6 +64,16 @@ dialog .musicBar{padding:12px 0;gap:8px;border-width:1px 0;border-radius:0}
 .trendKey button{display:block;border-radius:0 8px 8px 0;border-left:4px solid var(--series);padding:5px 2px 5px 8px;text-align:left;white-space:normal;overflow-wrap:anywhere;font-size:13px;min-height:44px}
 .trendKey button[aria-pressed=true]{background:color-mix(in srgb,var(--series) 14%,transparent)}
 .trendKey small{margin-top:2px;font-size:12px}
+.periodChanges{margin-top:18px;border-top:1px solid var(--line);padding-top:16px}
+.periodChanges h3{margin:0 0 4px}
+.changeRow{border-left:4px solid var(--series);padding-left:10px;margin-top:16px;font-size:14px;overflow-wrap:anywhere}
+.changeValues{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px 8px;margin:3px 0}
+.changeValues b{font-weight:600}
+.changeRow small{font-size:12px}
+.changeValues .gain{color:#087448}
+.changeValues .loss{color:#b13d23}
+[data-theme=dark] .changeValues .gain{color:#85ebaa}
+[data-theme=dark] .changeValues .loss{color:#ffab95}
 .crewScore{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
 .crewScore>div:last-child{text-align:right}
 .crewScore progress{display:block;appearance:none;border:0;width:100%;height:8px;margin-top:7px;border-radius:10px;overflow:hidden;background:var(--line);--fill:#679c82}
