@@ -39,6 +39,23 @@ dialog .musicBar{padding:12px 0;gap:8px;border-width:1px 0;border-radius:0}
 .mine{justify-content:flex-end}.mine small{text-align:right}.mine>div>div{background:#d6fc96;margin-left:auto;border-radius:15px 3px 15px 15px}
 .mine .unsend{background:transparent;color:inherit;font-size:12px;min-height:30px;padding:4px 6px;margin-left:5px;text-decoration:underline;text-underline-offset:3px}
 .compare>small{margin:6px 0 10px}
+.personal select{margin:16px 0;width:100%}
+.personal h3{font-size:15px;margin:20px 0 10px}
+.topSets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.topSets>div+div{padding-left:12px;border-left:1px solid var(--line)}
+.topSets strong{display:block;letter-spacing:-.5px;font-size:clamp(16px,3.8vw,24px);margin:4px 0}
+.recordTag{display:flex;gap:5px;align-items:center;font-size:12px;background:var(--lime);color:#172714;border-radius:20px;padding:6px 10px}
+.recordTag svg{width:15px;height:15px}
+.sessionDelta{border-left:4px solid #91cf27;background:var(--field,#f4f7f2);border-radius:0 10px 10px 0;margin-top:16px;padding:11px 12px}
+.sessionDelta small{margin-top:3px}
+.sessionBar{display:grid;grid-template-columns:64px minmax(0,1fr) 112px;align-items:center;gap:8px;margin:12px 0;font-size:13px}
+.sessionBar b{text-align:right}
+.sessionBar progress{width:100%;appearance:none;height:10px;border:none;border-radius:8px;overflow:hidden;background:var(--line);--fill:#679c82}
+.personal h3+.sessionBar progress{--fill:#92cf2c}
+.sessionBar progress::-webkit-progress-bar{background:var(--line)}
+.sessionBar progress::-webkit-progress-value{background:var(--fill);border-radius:8px}
+.sessionBar progress::-moz-progress-bar{background:var(--fill)}
+.weekNav>*:first-child,.weekNav>*:last-child{width:40px;height:40px;padding:0}
 .compare select{width:100%;margin:6px 0}
 .compareTabs{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:6px;margin:14px 0}
 .overallBoard{max-width:680px;margin:auto}

@@ -56,3 +56,15 @@ const overall=cutoff=>Array.from(browser.overallScores(members,combined,cutoff),
 assert.deepEqual(overall(''),[[2,25,1,2],[3,25,1,1],[1,12.5,3,2],[4,null,null,0]])
 assert.deepEqual(overall('2026-01-02'),[[1,33.33,1,1],[2,null,null,0],[3,null,null,0],[4,null,null,0]])
 console.log('Overall ranking, period boundaries, mixed units, declines and equal weighting passed.')
+
+const press=(weight,reps,sets=1)=>({name:'Bench Press',unit:'kg',weight,reps,sets})
+const sessions=browser.sessionBests([
+ {date:'2026-01-03',items:[press(60,8,3),press(50,15),press(60,6)]},
+ {date:'2026-01-03',items:[press(60,7),press(40,10)]},
+ {date:'2026-01-01',items:[press(62.5,4)]}
+])
+assert.equal(sessions.length,1)
+assert.deepEqual(Array.from(sessions[0].sessions,s=>[s.weight,s.reps]),[[60,8],[60,7],[62.5,4]])
+assert.equal(sessions[0].best.weight,62.5)
+assert.equal(browser.sessionBests([{items:[press(0,8),press(0,12)]}])[0].best.reps,12)
+console.log('Per-session strength records, paired reps and bodyweight sets passed.')

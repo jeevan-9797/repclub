@@ -16,7 +16,7 @@ const iso=d=>new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)
 const dateAt=n=>{let d=new Date();d.setDate(d.getDate()+n);return iso(d)}
 const fmt=(s,options={month:'short',day:'numeric'})=>new Date(s+'T12:00').toLocaleDateString('en-US',options)
 const num=n=>n.toLocaleString('en-US',{maximumFractionDigits:2})
-let today,day,month,week,db,preview,uid,users,entries,workouts,plan,me,active,page='Dashboard',offset=0,metric='Volume',exercise='',selectedDay,draft,rows,profile,toastTimer
+let today,day,month,week,db,preview,uid,users,entries,workouts,plan,me,active,page='Dashboard',offset=0,personalKey='',exercise='',selectedDay,draft,rows,profile,toastTimer
 const pages={'Dashboard':'layout-dashboard','My split':'calendar-days','Exercises':'dumbbell','Progress':'chart-no-axes-combined','Crew feed':'users','Challenges':'trophy'}
 const starter=[['Push day','Bench Press','Overhead Press','Incline Dumbbell Press','Lateral Raise','Triceps Pushdown'],['Pull day','Lat Pulldown','Barbell Row','Face Pull','Hammer Curl'],['Leg day','Squat','Leg Press','Romanian Deadlift','Leg Curl','Standing Calf Raise'],['Rest day'],['Upper body','Bench Press','Seated Cable Row','Dumbbell Shoulder Press','Bicep Curl'],['Lower body','Deadlift','Goblet Squat','Hip Thrust','Leg Extension'],['Rest day']].map(([title,...names])=>({title,names}))
 async function api(route,data){
@@ -95,14 +95,13 @@ function render(){
  icons();landscape();if(typeof updateBadge==="function")updateBadge()
  window.dispatchEvent(new Event('club-ready'))
 }
-function volume(w){return w.items.reduce((v,i)=>v+(i.unit==='kg'?i.weight*i.reps*i.sets:0),0)}
 function stat(i,c,label,value,unit,foot){return `<section class="stat"><div class="tile ${c}">${icon(i)}</div><div><small>${label}</small><strong>${value} <em>${unit}</em></strong><small>${foot}</small></div></section>`}
 function dashboard(){
  let d=plan[day],ws=workouts.filter(w=>week.includes(w.date)),s=streak(me)
  return `<div class="hero"><canvas width="2200" height="520"></canvas><div class="copy"><div class="eyebrow"><b></b> TODAY’S WORKOUT</div>
  <h2>${esc(d.title||'Rest day')}</h2><p>${d.names.length?d.names.length+' exercises':'Recovery'} <span>•</span> ${days[day]} ${button('go:My split','View split','arrow-up-right','link')}</p>
  <div class="actions">${button('workout','Log workout','plus','primary')}${button('check',active?'Checked in':'Gym check-in',active?'check-check':'map-pin','glass')}</div></div></div>
- <div class="stats">${stat('flame','orange','Current streak',s,s===1?'day':'days',active?'Active today':'Check in today')}${stat('dumbbell','violet','Workouts',ws.length,'','This week')}${stat('weight','blue','Total volume',num(ws.reduce((v,w)=>v+volume(w),0)),'kg','This week')}</div>
+ <div class="stats">${stat('flame','orange','Current streak',s,s===1?'day':'days',active?'Active today':'Check in today')}${stat('dumbbell','violet','Workouts',ws.length,'','This week')}${stat('calendar-check','blue','Active days',week.filter(d=>me.days.includes(d)).length,'/ 7','This week')}</div>
  ${musicBar()}
  <div class="grid"><section><div class="line"><h2>Weekly activity</h2>${button('go:Progress','Progress','arrow-up-right','link')}</div>${chart()}</section>
  <section><div class="line"><h2>My crew</h2>${button('go:Crew feed','Feed','arrow-up-right','link')}</div>${crew()}</section></div>
@@ -110,9 +109,9 @@ function dashboard(){
 }
 function crew(){return [1,2,3,4].map(id=>{let u=users.find(u=>u.id===id);return `<div class="person">${avatar(id)}<div>${esc(u?.name||'Open spot')} ${id===uid?'<small>(You)</small>':''}<small class="status ${u?.days.includes(today)?'yes':''}">${!u?'Available at sign-in':u.days.includes(today)?'Checked in':'Not checked in'}</small></div>${u?'<b>'+icon('flame')+streak(u)+'</b>':''}</div>`}).join('')}
 function chart(){
- const data=week.map(d=>workouts.filter(w=>w.date===d).reduce((v,w)=>v+(metric==='Volume'?volume(w):1),0))
+ const data=week.map(d=>workouts.filter(w=>w.date===d).length)
  const max=Math.max(...data,4),step=Math.pow(10,Math.floor(Math.log10(max/4))),cap=Math.ceil(max/(4*step))*4*step
- return `<div class="line sub"><small>${metric==='Volume'?'Volume (kg)':'Workouts'}</small><small>${fmt(week[0])} – ${fmt(week[6])}</small></div>
+ return `<div class="line sub"><small>Workouts</small><small>${fmt(week[0])} – ${fmt(week[6])}</small></div>
  <div class="chart">${[0,1,2,3,4].map(i=>'<div class="rule" style="bottom:'+i*25+'%"><small>'+num(cap*i/4)+'</small></div>').join('')}${data.map((n,i)=>`<div class="bar"><div style="height:${100*n/cap}%" tabindex="0" aria-label="${days[i]} ${num(n)}" data-value="${num(n)}"></div><small class="${week[i]===today?'now':''}">${days[i].slice(0,3)}</small></div>`).join('')}</div>`
 }
 function split(){
@@ -288,7 +287,7 @@ function compareCrew(){
  <div class="compareTabs">${Object.entries({week:'Weekly',lifts:'By exercise',overall:'Overall'}).map(([tab,label])=>button('compare:'+tab,label,'',comparisonTab===tab?'primary':'outline')).join('')}</div>`
  if(comparisonTab==='overall')return header+overallBoard()+'</section>'
  if(comparisonTab==='lifts')return header+liftBoard()+'</section>'
- const labels={workouts:'Workouts',volume:'Volume (kg)',sets:'Strength sets',minutes:'Timed minutes',days:'Active days'}
+ const labels={workouts:'Workouts',sets:'Strength sets',minutes:'Timed minutes',days:'Active days'}
  const lastWeek=days.map((_,i)=>dateAt(i-day+(offset-1)*7))
  function score(u,dates){
   return comparison==='days'?dates.filter(d=>u.days.includes(d)).length:u.weeks?.[dates[0]]?.[comparison]||0
@@ -296,7 +295,8 @@ function compareCrew(){
  const ranked=users.map(u=>({u,value:score(u,week),last:score(u,lastWeek)})).sort((a,b)=>b.value-a.value)
  const max=ranked[0]?.value||1
  return `${header}
- <small>${fmt(week[0])} – ${fmt(week[6])} · Change from previous week</small>
+ <div class="line weekNav">${button('prev','<span class="sr">Previous week</span>','chevron-left','outline')}<b>${fmt(week[0])} – ${fmt(week[6])}</b>${offset?button('next','<span class="sr">Next week</span>','chevron-right','outline'):'<span></span>'}</div>
+ <small>Change from previous week</small>
  <select id="compareMetric" aria-label="Compare crew by">${Object.entries(labels).map(([key,label])=>'<option value="'+key+'" '+(key===comparison?'selected':'')+'>'+label+'</option>').join('')}</select>
  ${ranked.map(({u,value,last})=>{
   const diff=Math.round((value-last)*100)/100
@@ -304,9 +304,58 @@ function compareCrew(){
  }).join('')}
  <small>${comparison==='days'?'Gym check-ins and workout days count once per day.':'Your crew sees weekly totals, daily exercise bests and latest sets.'}</small></section>`
 }
+function beatsSet(a,b){
+ return !b||a.weight>b.weight||(a.weight===b.weight&&a.reps>b.reps)
+}
+function sessionBests(logs){
+ // Logs arrive newest first. Collapse repeated sets only within the same session.
+ const lifts=new Map()
+ for(const workout of logs){
+  const tops=new Map()
+  for(const item of workout.items){
+   const key=liftKey(item).replace(/\s+/g,' ')
+   if(beatsSet(item,tops.get(key)))tops.set(key,item)
+  }
+  for(const [key,item] of tops){
+   if(!lifts.has(key))lifts.set(key,{key,name:item.name,unit:item.unit,sessions:[]})
+   const lift=lifts.get(key)
+   const set={date:workout.date,weight:item.weight,reps:item.reps}
+   lift.sessions.push(set)
+   if(beatsSet(set,lift.best))lift.best=set
+  }
+ }
+ return [...lifts.values()]
+}
+function personalProgress(){
+ const lifts=sessionBests(workouts)
+ if(!lifts.length)return `<section class="personal"><h2>My progress</h2><p>Log your first workout to see your best set for each exercise. Log it again to compare sessions.</p>${button('workout','Log workout','plus','primary')}</section>`
+ const lift=lifts.find(l=>l.key===personalKey)||(exercise?lifts.find(l=>l.name===exercise):lifts[0])
+ if(!lift)return `<section class="personal"><h2>${esc(exercise)}</h2><p>No sessions logged for this exercise yet.</p>${button('log:'+esc(exercise),'Log exercise','plus','primary')}</section>`
+ const {sessions,best}=lift,[latest,prior]=sessions
+ const timed=lift.unit==='min',bodyweight=!timed&&best.weight===0
+ const display=s=>timed?num(s.weight)+' min':(s.weight?num(s.weight)+' kg × ':'')+s.reps+(s.reps===1?' rep':' reps')
+ const signed=n=>(n>0?'+':'')+num(n)
+ let change='First session logged'
+ if(prior){
+  const load=Math.round((latest.weight-prior.weight)*100)/100,reps=latest.reps-prior.reps
+  change=timed?(load?signed(load)+' min':'Same time'):
+   [load?signed(load)+' kg':!bodyweight?'Same weight':'',reps?signed(reps)+(Math.abs(reps)===1?' rep':' reps'):'Same reps'].filter(Boolean).join(' · ')
+ }
+ const record=prior&&sessions.slice(1).every(s=>beatsSet(latest,s))
+ const recent=sessions.slice(0,5)
+ const value=s=>bodyweight?s.reps:s.weight
+ const dateLabel=s=>fmt(s.date,s.date.slice(0,4)===today.slice(0,4)?undefined:{month:'short',day:'numeric',year:'2-digit'})
+ return `<section class="personal"><div class="line"><h2>My progress</h2>${record?'<span class="recordTag">'+icon('trophy')+'New best</span>':''}</div>
+ <select id="personalExercise" aria-label="My exercise">${lifts.map(l=>`<option value="${esc(l.key)}" ${l===lift?'selected':''}>${esc(l.name)}${l.unit==='min'?' · min':''}</option>`).join('')}</select>
+ <div class="topSets">${[[latest,'Latest session'],[best,'Personal best']].map(([s,label])=>`<div><small>${label}</small><strong>${display(s)}</strong><small>${dateLabel(s)}</small></div>`).join('')}</div>
+ <div class="sessionDelta"><b>${change}</b>${prior?'<small>vs. '+dateLabel(prior)+' · '+display(prior)+'</small>':''}</div>
+ <h3>${timed?'Longest time':bodyweight?'Most reps':'Heaviest set'} per session</h3>
+ ${recent.map(s=>`<div class="sessionBar"><small>${dateLabel(s)}</small><progress aria-label="${dateLabel(s)} · ${display(s)}" max="${value(best)}" value="${value(s)}"></progress><b>${display(s)}</b></div>`).join('')}
+ ${sessions.length>5?'<small>Showing the last 5 of '+sessions.length+' sessions</small>':''}</section>`
+}
 function progress(){
  const ws=workouts.filter(w=>(!diary||w.date===diary)&&(!exercise||w.items.some(i=>i.name===exercise))),items=ws.flatMap(w=>w.items.filter(i=>i.name===exercise))
- return `<section><div class="line">${button('prev','','chevron-left','outline')}<select id="metric"><option>Volume</option><option ${metric==='Workouts'?'selected':''}>Workouts</option></select>${offset?button('next','','chevron-right','outline'):'<span></span>'}</div>${chart()}</section>
+ return `${personalProgress()}
  ${compareCrew()}
  <section><div class="line"><h2>Workout history</h2>${button('workout','Log workout','plus','primary')}</div><select id="exercise"><option value="">All exercises</option>${catalog().map(i=>'<option '+(exercise===i.name?'selected':'')+'>'+esc(i.name)+'</option>').join('')}</select>
  <div class="line diary"><input id="diary" type="date" aria-label="Filter history by date" max="${today}" value="${diary}">${button('all','All dates','calendar-days','outline')}</div>
@@ -509,7 +558,7 @@ async function act(action){
   break
  }
  case 'close':dialog.close();break
- case 'go':diary='';exercise='';metric='Volume';go(arg);break
+ case 'go':diary='';exercise='';personalKey='';go(arg);break
  case 'all':diary='';render();break
  case 'profiles':afterLogin='';showProfiles();break
  case 'rename':
@@ -540,7 +589,7 @@ async function act(action){
  case 'profile':sign(i);break
  case 'install':if(installer){await installer.prompt();installer=null;dialog.close()}break
  case 'prev':case 'next':offset+=a==='prev'?-1:1;dates();render();break
- case 'history':diary='';exercise=arg;go('Progress');break
+ case 'history':diary='';exercise=arg;personalKey='';go('Progress');break
  case 'edit':selectedDay=i;draft=structuredClone(plan[i]);editDay();break
  case 'workout':{
  const date=page==='Progress'&&diary||today
@@ -576,8 +625,8 @@ document.addEventListener('change',e=>{
  if(el.name==='preset'){photoFile=null;$('#portrait').value='';$('#portraitPreview').innerHTML=preset(+el.value)}
  if(el.id==='room')openChat(+el.value)
  if(el.id==='diary'&&el.validity.valid){diary=el.value;render()}
- if(el.id==='exercise'){exercise=el.value;render()}
- if(el.id==='metric'){metric=el.value;render()}
+ if(el.id==='exercise'){exercise=el.value;personalKey='';render()}
+ if(el.id==='personalExercise'){personalKey=el.value;$('.personal').outerHTML=personalProgress();icons()}
  if(el.id==='compareMetric'){comparison=el.value;el.closest('.compare').outerHTML=compareCrew();icons()}
  if(el.id==='crewLift'){selectedLift=el.value;trendDate='';trendFocus=0;el.closest('.compare').outerHTML=compareCrew();icons()}
  if(el.id==='trendMetric'){trendMetric=el.value;redrawTrend()}
