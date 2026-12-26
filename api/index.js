@@ -91,11 +91,15 @@ function liftSummaries(entries){
   if(w.kind!=='workout')continue
   for(let i=w.items.length-1;i>=0;i--){
    const item=w.items[i]
-   if(item.unit!=='kg')continue
-   const name=item.name.trim().replace(/\s+/g,' '),key=name.toLowerCase()
-   if(!lifts.has(key))lifts.set(key,{name,results:{}})
-   const results=lifts.get(key).results
+   const name=item.name.trim().replace(/\s+/g,' '),key=item.unit+':'+name.toLowerCase()
+   if(!lifts.has(key))lifts.set(key,{name,unit:item.unit,results:{},daily:{}})
+   const {results,daily}=lifts.get(key)
    const set={weight:item.weight,reps:item.reps,date:w.date}
+   // Keep actual sets paired. A high-rep set need not be the heaviest one.
+   const point=(daily[w.user]??={})[w.date]??={}
+   const {weight,reps}=item
+   if(!point.weight||weight>point.weight[0]||weight===point.weight[0]&&reps>point.weight[1])point.weight=[weight,reps]
+   if(item.unit==='kg'&&(!point.reps||reps>point.reps[1]||reps===point.reps[1]&&weight>point.reps[0]))point.reps=[weight,reps]
    const record=results[w.user]??={best:set,latest:set}
    if(set.date>record.latest.date)record.latest=set
    const best=record.best

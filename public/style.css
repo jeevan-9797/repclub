@@ -47,6 +47,23 @@ dialog .musicBar{padding:12px 0;gap:8px;border-width:1px 0;border-radius:0}
 .liftRow .avatar{width:30px;height:30px;margin-bottom:4px}
 .liftRow b,.liftRow span{display:block}
 .liftRow small{font-size:12px;margin:3px 0}
+#exerciseTrend{max-width:680px;margin:0 auto 12px;padding:0 0 15px;border-bottom:1px solid var(--line)}
+.trendControls,.trendKey{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center}
+.trendControls select{font-size:14px;padding:10px 8px}
+.trendPlot{display:block;width:100%;height:auto;max-width:530px;margin:7px auto;cursor:pointer}
+.trendPlot path{stroke:var(--line);fill:none}
+.trendPlot text{fill:var(--muted);font-size:12px}
+.trendPlot .cursorLine{stroke:var(--muted);stroke-dasharray:4 4}
+.member1{--series:#087a59}.member2{--series:#3563cc}.member3{--series:#c2570a}.member4{--series:#993bb7}
+[data-theme=dark] .member1{--series:#68e6aa}[data-theme=dark] .member2{--series:#83b3ff}[data-theme=dark] .member3{--series:#ffad63}[data-theme=dark] .member4{--series:#e992f8}
+.trendPlot polyline{stroke:var(--series);stroke-width:2.5;fill:none;stroke-linejoin:round}
+.trendPlot circle{fill:var(--series);stroke:var(--panel,white);stroke-width:1}
+.trendDate button{width:40px;height:40px;padding:0}
+.trendDate button:disabled{opacity:.35}
+.trendKey{margin:14px 0;gap:14px 8px;font-size:13px}
+.trendKey button{display:block;border-radius:0 8px 8px 0;border-left:4px solid var(--series);padding:5px 2px 5px 8px;text-align:left;white-space:normal;overflow-wrap:anywhere;font-size:13px;min-height:44px}
+.trendKey button[aria-pressed=true]{background:color-mix(in srgb,var(--series) 14%,transparent)}
+.trendKey small{margin-top:2px;font-size:12px}
 .crewScore{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
 .crewScore>div:last-child{text-align:right}
 .crewScore progress{display:block;appearance:none;border:0;width:100%;height:8px;margin-top:7px;border-radius:10px;overflow:hidden;background:var(--line);--fill:#679c82}

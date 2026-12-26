@@ -128,18 +128,74 @@ function results(q='',group='All groups'){return catalog().filter(i=>(group==='A
 function workoutHistory(ws){return ws.map(w=>`<div class="record"><div class="line"><b>${fmt(w.date,{weekday:'short',month:'short',day:'numeric',year:'numeric'})}</b>${button('delete:'+w.id,'','trash-2')}</div>${w.items.filter(i=>!exercise||i.name===exercise).map(i=>'<p>'+esc(i.name)+' · '+(i.unit==='kg'?i.sets+' × '+i.reps+' reps · '+i.weight+' kg':i.weight+' min')+'</p>').join('')}</div>`).join('')||'<p>No sessions logged yet.</p>'}
 let diary=''
 let comparison='workouts'
-let compareLifts=false,selectedLift='bench press'
+let compareLifts=false,selectedLift='kg:bench press'
+let trendMetric='weight',trendDays=0,trendDate='',trendFocus=0
+const liftKey=lift=>(lift.unit==='min'?'min:':'kg:')+lift.name.toLowerCase()
+function exerciseTrend(lift){
+ const timed=lift.unit==='min',metric=timed?'weight':trendMetric
+ const cutoff=trendDays?dateAt(1-trendDays):''
+ const daily=lift.daily||{}
+ const dates=[...new Set(Object.values(daily).flatMap(log=>Object.keys(log)))].filter(d=>d>=cutoff).sort()
+ const controls=`<div class="trendControls">${timed?'<b>Longest time (min)</b>':`<select id="trendMetric" aria-label="Daily best by"><option value="weight">Weight (kg)</option><option value="reps" ${metric==='reps'?'selected':''}>Reps</option></select>`}
+ <select id="trendDays" aria-label="Graph period">${[30,90,0].map(n=>'<option value="'+n+'" '+(trendDays===n?'selected':'')+'>'+(n?n+' days':'All time')+'</option>').join('')}</select></div>`
+ if(!dates.length)return controls+'<p>No entries in this period. Try All time.</p>'
+ const index=dates.includes(trendDate)?dates.indexOf(trendDate):dates.length-1
+ const selected=dates[index],first=Date.parse(dates[0]),span=Date.parse(dates.at(-1))-first
+ const x=d=>span?45+282*(Date.parse(d)-first)/span:186
+ let peak=0
+ const series=users.map(u=>{
+  const points=[]
+  for(const d of dates){
+   const pair=daily[u.id]?.[d]?.[metric]
+   if(!pair)continue
+   const value=pair[metric==='reps'?1:0]
+   peak=Math.max(peak,value)
+   points.push({d,value})
+  }
+  return {u,points,pair:daily[u.id]?.[selected]?.[metric]}
+ })
+ const scale=10**Math.floor(Math.log10(Math.max(peak,4)/4))
+ const step=Math.ceil(peak/(4*scale))*scale||1
+ const y=n=>157-140*n/(step*4)
+ const grid=Array.from({length:5},(_,i)=>`<path d="M45 ${y(step*i)}H327"/><text x="38" y="${y(step*i)+4}" text-anchor="end">${num(step*i)}</text>`).join('')
+ const labels=span?[dates[0],dates.at(-1)]:dates
+ const axis=labels.map((d,i)=>`<text x="${x(d)}" y="180" text-anchor="${!span?'middle':i?'end':'start'}">${fmt(d,{day:'numeric',month:'short',year:'2-digit'})}</text>`).join('')
+ const lines=[...series].sort((a,b)=>Number(a.u.id===trendFocus)-Number(b.u.id===trendFocus)).map(({u,points})=>
+  `<g class="member${u.id}" opacity="${trendFocus&&trendFocus!==u.id?0.22:1}">
+   <polyline points="${points.map(p=>x(p.d)+','+y(p.value)).join(' ')}"/>
+   ${points.map(p=>`<circle cx="${x(p.d)}" cy="${y(p.value)}" r="${p.d===selected?5:points.length>70?1.5:3.5}"/>`).join('')}
+  </g>`).join('')
+ const targets=dates.map((d,i)=>{
+  const start=i?(x(dates[i-1])+x(d))/2:39,end=i+1<dates.length?(x(dates[i+1])+x(d))/2:340
+  return `<rect x="${start}" width="${end-start}" height="190" fill="transparent" data-action="trend:${d}"/>`
+ }).join('')
+ return `${controls}
+ <svg class="trendPlot" viewBox="0 0 340 190" role="img" aria-label="${esc(lift.name)} daily best ${timed?'minutes':metric} by member">
+ ${grid}${axis}<path class="cursorLine" d="M${x(selected)} 9V162"/>${lines}${targets}</svg>
+ <div class="line trendDate"><button type="button" aria-label="Previous logged day" class="outline" ${index?'':'disabled'} data-action="trend:${dates[index-1]}">${icon('chevron-left')}</button>
+ <b aria-live="polite">${fmt(selected,{day:'numeric',month:'long',year:'numeric'})}</b>
+ <button type="button" aria-label="Next logged day" class="outline" ${index===dates.length-1?'disabled':''} data-action="trend:${dates[index+1]}">${icon('chevron-right')}</button></div>
+ <div class="trendKey">${series.map(({u,pair})=>`<button type="button" class="member${u.id}" data-action="highlight:${u.id}" aria-pressed="${trendFocus===u.id}"><b>${esc(u.name)}${u.id===uid?' (You)':''}</b><small>${pair?num(pair[0])+(timed?' min':' kg × '+pair[1]+' reps'):'No log'}</small></button>`).join('')}</div>
+ <small>${span?'Tap a date to compare or a name to highlight.':'One day logged. Lines appear after a second day.'} Each point shows the day’s ${timed?'longest time':metric==='weight'?'heaviest set':'set with the most reps'}.</small>`
+}
+function redrawTrend(){
+ const lift=db.lifts.find(l=>liftKey(l)===$('#crewLift').value)
+ $('#exerciseTrend').innerHTML=exerciseTrend(lift)
+ icons()
+}
 function liftBoard(){
  const lifts=db.lifts||[]
- if(!lifts.length)return '<p>Log a strength exercise to compare weights and reps with your crew.</p>'
- const lift=lifts.find(l=>l.name.toLowerCase()===selectedLift)||lifts[0]
+ if(!lifts.length)return '<p>Log an exercise to compare progress with your crew.</p>'
+ const lift=lifts.find(l=>liftKey(l)===selectedLift)||lifts[0]
+ const timed=lift.unit==='min'
  const ranked=users.map(u=>({u,...lift.results[u.id]})).sort((a,b)=>
   (b.best?.weight??-1)-(a.best?.weight??-1)||(b.best?.reps||0)-(a.best?.reps||0))
- const setCell=s=>s?`<div><b>${num(s.weight)} kg</b><span>${s.reps} ${s.reps===1?'rep':'reps'}</span><small>${fmt(s.date,{day:'numeric',month:'short',year:'2-digit'})}</small></div>`:'<div>—</div>'
- return `<label>Exercise<select id="crewLift">${lifts.map(l=>`<option value="${esc(l.name.toLowerCase())}" ${l===lift?'selected':''}>${esc(l.name)}</option>`).join('')}</select></label>
+ const setCell=s=>s?`<div><b>${num(s.weight)} ${timed?'min':'kg'}</b>${timed?'':'<span>'+s.reps+(s.reps===1?' rep':' reps')+'</span>'}<small>${fmt(s.date,{day:'numeric',month:'short',year:'2-digit'})}</small></div>`:'<div>—</div>'
+ return `<label>Exercise<select id="crewLift">${lifts.map(l=>`<option value="${esc(liftKey(l))}" ${l===lift?'selected':''}>${esc(l.name)}${l.unit==='min'?' · min':''}</option>`).join('')}</select></label>
+ <div id="exerciseTrend">${exerciseTrend(lift)}</div>
  <div class="liftRow"><small>Member</small><small>Best ever</small><small>Last set</small></div>
  ${ranked.map(({u,best,latest})=>`<div class="liftRow"><div>${avatar(u.id)}<b>${esc(u.name)}${u.id===uid?' (You)':''}</b>${best?'':'<small>No log yet</small>'}</div>${setCell(best)}${setCell(latest)}</div>`).join('')}
- <small>Best ever uses the heaviest set. At the same weight, more reps wins. Last set is from the most recent workout.</small>`
+ <small>${timed?'Best ever shows the longest logged time.':'Best ever uses the heaviest set. At the same weight, more reps wins.'} Last set is from the most recent workout.</small>`
 }
 function compareCrew(){
  const header=`<section class="compare"><div class="line"><h2>Crew comparison</h2>${icon('users')}</div>
@@ -159,7 +215,7 @@ function compareCrew(){
   const diff=Math.round((value-last)*100)/100
   return `<div class="crewScore ${u.id===uid?'selfScore':''}">${avatar(u.id)}<div><b>${esc(u.name)}${u.id===uid?' (You)':''}</b><progress max="${max}" value="${value}" aria-label="${esc(u.name)} · ${labels[comparison]}"></progress></div><div><b>${num(value)}</b><small>${diff>0?'+':''}${num(diff)}</small></div></div>`
  }).join('')}
- <small>${comparison==='days'?'Gym check-ins and workout days count once per day.':'Your crew sees weekly totals and your best and latest set for each lift.'}</small></section>`
+ <small>${comparison==='days'?'Gym check-ins and workout days count once per day.':'Your crew sees weekly totals, daily exercise bests and latest sets.'}</small></section>`
 }
 function progress(){
  const ws=workouts.filter(w=>(!diary||w.date===diary)&&(!exercise||w.items.some(i=>i.name===exercise))),items=ws.flatMap(w=>w.items.filter(i=>i.name===exercise))
@@ -342,7 +398,7 @@ function showProfiles(){
 }
 function sign(id){
  profile=id
- modal('Create your profile',avatar(id)+'<label>Your name<input required name="name" maxlength="22"></label><p>Your crew sees your weekly split, workout totals, best and latest sets for each lift, activity dates, streaks and posts.</p>','login','Join RepClub')
+ modal('Create your profile',avatar(id)+'<label>Your name<input required name="name" maxlength="22"></label><p>Your crew sees your weekly split, workout totals, daily exercise bests, latest sets, activity dates, streaks and posts.</p>','login','Join RepClub')
 }
 let deleting,afterLogin=''
 async function act(action){
@@ -390,6 +446,8 @@ async function act(action){
  case 'older':await updateThread(true);break
  case 'unsend':await unsend(arg);break
  case 'compare':compareLifts=arg==='lifts';$('.compare').outerHTML=compareCrew();icons();break
+ case 'trend':trendDate=arg;redrawTrend();break
+ case 'highlight':trendFocus=trendFocus===i?0:i;redrawTrend();break
  case 'logout':await disablePush();await api('logout',{});dialog.close();location.replace('/');break
  case 'access':await signInWithLink($('#accessKey').value);break
  case 'profile':sign(i);break
@@ -434,7 +492,9 @@ document.addEventListener('change',e=>{
  if(el.id==='exercise'){exercise=el.value;render()}
  if(el.id==='metric'){metric=el.value;render()}
  if(el.id==='compareMetric'){comparison=el.value;el.closest('.compare').outerHTML=compareCrew();icons()}
- if(el.id==='crewLift'){selectedLift=el.value;el.closest('.compare').outerHTML=compareCrew();icons()}
+ if(el.id==='crewLift'){selectedLift=el.value;trendDate='';trendFocus=0;el.closest('.compare').outerHTML=compareCrew();icons()}
+ if(el.id==='trendMetric'){trendMetric=el.value;redrawTrend()}
+ if(el.id==='trendDays'){trendDays=+el.value;trendDate='';redrawTrend()}
  if(el.dataset.field==='name'){
  let entry=el.closest('.entry'),i=+entry.dataset.index
  rows[i]=newRow(el.value.trim());entry.innerHTML=fields(i,rows[i]);icons()

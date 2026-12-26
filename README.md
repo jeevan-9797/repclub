@@ -1,6 +1,6 @@
 # RepClub
 
-Progress shows a weekly crew comparison for workout count, strength sets, volume, timed minutes and active days. The week arrows change the personal chart and weekly comparison. Choose **By exercise** to compare each member's best and latest sets across all dates, including custom lifts. Both show weight, reps and date. The heaviest set wins, with reps breaking ties. Full workout logs remain private.
+Progress shows a weekly crew comparison for workout count, strength sets, volume, timed minutes and active days. Choose **By exercise** to see daily bests over 30 days, 90 days or all time. Tap a date to compare each member's heaviest set, highest-rep set or longest timed entry. Each weight and rep count comes from the same set. Days without entries have no points. The table below the graph always shows all-time bests and latest sets. Full workout logs remain private.
 
 Use Unsend beside your own message and confirm to remove it from the conversation for everyone. This cannot recall a notification already delivered.
 
