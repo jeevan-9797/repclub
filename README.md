@@ -1,5 +1,9 @@
 # RepClub
 
+**Exercises → Build split → My goal** offers Muscle gain, Fat loss and Strength. These are editable templates for adults. Strength puts main lifts first. The suggested fat-loss week includes a removable walk. Timed movements use seconds per set. **My split → Change goal** keeps the current exercises and regenerates targets when you choose a different goal. Review the new targets before saving. Goals and target numbers are visible only to their owner. Crew members can see the exercise names and session titles.
+
+Log workout shows the plan alongside the last logged performance. Only the values you submit in the workout log count toward progress.
+
 **Exercises → Build split** opens a private draft. Start with a blank week, adjust your current plan or select training days, equipment and a routine for a suggested week. Automatic selection uses full body for 1–3 days, upper/lower for 4, a hybrid for 5 and push/pull/legs for 6–7. Review the draft and choose **Save my week** to replace your own split. Use **+ Split** beside an exercise to add it to a day in your current plan.
 
 Browse Exercises by body part or search by muscle. **Watch form** opens a YouTube demonstration in a separate tab. Custom movements use **Search YouTube** instead. The links are also available in the workout log and split builder.

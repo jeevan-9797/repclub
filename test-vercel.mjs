@@ -121,3 +121,15 @@ await change(lifts,1,'delete',{id:1})
 assert.equal(view(lifts,2).lifts[0].results[1].best.weight,70)
 assert.equal(view(lifts,2).lifts[0].daily[1][date],undefined)
 console.log('Paired lift records, ties, backdated logs, bodyweight and deletion passed.')
+
+const prescribed=plan.map(d=>({...d,targets:[{sets:3,reps:5}]}))
+await change(data,1,'plan',{goal:'strength',plan:prescribed})
+assert.equal(view(data,1).entries.find(e=>e.kind==='plan').goal,'strength')
+assert.deepEqual(view(data,2).splits[1],plan)
+assert(!view(data,2).entries.some(e=>e.user===1&&e.kind==='plan'))
+for(const targets of [[],[{sets:0,reps:5}],[{sets:3,reps:2.5}],[{sets:2,reps:8,seconds:5}],[{sets:2,seconds:-1}]]){
+ await assert.rejects(change(data,1,'plan',{goal:'fat',plan:plan.map(d=>({...d,targets}))}))
+}
+await assert.rejects(change(data,1,'plan',{goal:'invalid',plan:prescribed}))
+assert.deepEqual(view(data,1).entries.find(e=>e.kind==='plan').plan,prescribed)
+console.log('Private split goals and target validation passed.')

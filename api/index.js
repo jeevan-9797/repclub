@@ -197,10 +197,21 @@ export async function change(data,uid,route,b){
  }
  return old
  }else if(route==='plan'){
- check(Array.isArray(b.plan)&&b.plan.length===7&&b.plan.every(d=>typeof d.title==='string'&&d.title.length<=35&&Array.isArray(d.names)&&d.names.length<=40&&d.names.every(validName)))
+ check(Array.isArray(b.plan)&&b.plan.length===7&&b.plan.every(d=>typeof d?.title==='string'&&d.title.length<=35&&Array.isArray(d.names)&&d.names.length<=40&&d.names.every(validName)))
+ const goal=b.goal||null
+ check(goal===null||['muscle','fat','strength'].includes(goal),'Choose a valid training goal.')
+ const valid=(v,max)=>Number.isInteger(v)&&v>=1&&v<=max
+ const plan=b.plan.map(({title,names,targets})=>{
+  if(!goal)return {title,names}
+  check(Array.isArray(targets)&&targets.length===names.length,'Check the exercise targets.')
+  return {title,names,targets:targets.map(t=>{
+   check(valid(t?.sets,30)&&((valid(t.reps,1000)&&t.seconds===undefined)||(valid(t.seconds,36000)&&t.reps===undefined)),'Check the sets, reps and times.')
+   return t.seconds?{sets:t.sets,seconds:t.seconds}:{sets:t.sets,reps:t.reps}
+  })}
+ })
  const i=entries.findIndex(e=>e.kind==='plan'&&e.user===uid)
  if(i>=0)entries.splice(i,1)
- add('plan',{plan:b.plan})
+ add('plan',{plan,...(goal?{goal}:{})})
  }else if(route==='checkin'){
  check(validToday(b.date))
  if(!entries.some(e=>e.kind==='checkin'&&e.date===b.date&&e.user===uid))add('checkin',{date:b.date})

@@ -110,3 +110,24 @@ for(const kit of ['gym','body','dumbbells']){
  }
 }
 console.log('Exercise library, YouTube link formats, equipment and 84 split combinations passed.')
+for(const goal of ['muscle','fat','strength']){
+ for(const kit of ['gym','body','dumbbells']){
+  for(const routine of ['auto','full','upper','push']){
+   for(let count=1;count<=7;count++){
+    const week=browser.suggestWeek([0,2,4,6,1,3,5].slice(0,count),kit,routine,goal)
+    for(const session of week.filter(d=>d.names.length)){
+     assert.equal(session.names.includes('Walking'),goal==='fat')
+     for(const name of session.names){
+      const target=browser.suggestedTarget(name,goal)
+      assert(target.sets>0)
+      assert(byName.get(name).unit==='min'?target.seconds>0:target.reps>0)
+     }
+    }
+   }
+  }
+ }
+}
+assert.equal(browser.suggestedTarget('Bench Press','strength').reps,5)
+assert.equal(browser.suggestedTarget('Bench Press','muscle').reps,8)
+assert.equal(browser.suggestedTarget('Walking','fat').seconds,600)
+console.log('252 goal, schedule, routine and equipment combinations passed.')

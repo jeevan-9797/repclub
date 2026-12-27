@@ -867,6 +867,12 @@ a.formGuide{gap:5px;width:fit-content;min-height:32px;color:var(--accent);text-d
 .weekReview{padding:12px;border:1px solid var(--line);border-radius:14px}
 .weekReview summary{cursor:pointer}
 .weekReview p{font-size:13px;overflow-wrap:anywhere}
+.goalLine{margin-top:16px}
+.goalBadge{display:block;width:fit-content;background:var(--accent-soft);padding:6px 10px;border-radius:10px;color:var(--ink);font-weight:800}
+.targetFields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 12px}
+.targetFields label{margin:0;text-transform:capitalize}
+.targetFields input{padding:8px 10px;border-radius:10px;margin-top:3px}
+#goalNote{margin:7px 0 14px}
 #form[data-kind=weekPlan] #matches{position:relative;margin-bottom:12px}
 @media(max-width:400px){
  .moveActions{gap:2px}

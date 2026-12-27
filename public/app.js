@@ -170,7 +170,8 @@ function split(){
  const mine=owner.id===uid,saved=db.splits?.[owner.id],weekPlan=mine?plan:saved||starter
  return '<div class="splitMembers">'+[me,...users.filter(u=>u.id!==uid)].map(u=>button('split:'+u.id,avatar(u.id)+'<span>'+esc(u.id===uid?'You':u.name)+'</span>','',owner.id===u.id?'chosen':'')).join('')+'</div>'+
  '<div class="line"><p>'+(mine?'Your crew can see this plan. Only you can edit it.':esc(owner.name)+' · '+(saved?'Weekly split':'Starter split')+' · View only')+'</p>'+(mine?button('workout','Log workout','plus','primary'):'')+'</div>'+
- weekPlan.map((d,i)=>`<section class="line"><div><small>${days[i]}${day===i?' · Today':''}</small><h2>${esc(d.title)}</h2><p>${d.names.map(esc).join(' · ')||'No exercises planned'}</p></div>${mine?button('edit:'+i,'Edit','pencil','outline'):''}</section>`).join('')
+ (mine?'<div class="line goalLine"><b>'+esc(goalNames[savedGoal()]||'Training goal')+'</b>'+button('goalSetup',savedGoal()?'Change goal':'Set goal','target','outline')+'</div>':'')+
+ weekPlan.map((d,i)=>`<section class="line"><div><small>${days[i]}${day===i?' · Today':''}</small><h2>${esc(d.title)}</h2><p>${d.names.map((name,j)=>esc(name)+(d.targets?' · <b>'+targetText(d.targets[j])+'</b>':'')).join(d.targets?'<br>':' · ')||'No exercises planned'}</p></div>${mine?button('edit:'+i,'Edit','pencil','outline'):''}</section>`).join('')
 }
 function catalog(){return [...library,...Array.from(new Set([...workouts.flatMap(w=>w.items.map(i=>i.name)),...plan.flatMap(d=>d.names)])).filter(n=>!library.some(i=>i.name===n)).map(name=>({name,group:'Custom',unit:workouts.flatMap(w=>w.items).find(i=>i.name===name)?.unit||'kg'}))]}
 function workoutHistory(ws){return ws.map(w=>`<div class="record"><div class="line"><b>${fmt(w.date,{weekday:'short',month:'short',day:'numeric',year:'numeric'})}</b>${button('delete:'+w.id,'','trash-2')}</div>${w.items.filter(i=>!exercise||i.name===exercise).map(i=>'<p>'+esc(i.name)+' · '+(i.unit==='kg'?i.sets+' × '+i.reps+' reps · '+i.weight+' kg':i.weight+' min')+'</p>').join('')}</div>`).join('')||'<p>No sessions logged yet.</p>'}
@@ -539,7 +540,10 @@ function newRow(name){
 }
 function fields(i,r){
  const last=previous(r.name)
+ const session=plan[+$('#workoutSplit').value]
+ const target=session?.targets?.[session.names.indexOf(r.name)]
  return `<div class="line"><input required maxlength="55" placeholder="Exercise" list="names" aria-label="Exercise" value="${esc(r.name)}" data-field="name">${button('remove:'+i,'','x')}</div>
+ ${target?'<small class="goalBadge">Target · '+targetText(target)+'</small>':''}
  <small>${last?'Last time · '+(last.unit==='kg'?last.sets+' × '+last.reps+' reps · '+last.weight+' kg':last.weight+' min'):'No previous entry'}</small>${formLink(r.name)}
  <div class="numbers"><label>Track<select data-field="unit"><option>kg</option><option ${r.unit==='min'?'selected':''}>min</option></select></label>
  ${(r.unit==='kg'?['sets','reps','weight']:['weight']).map(k=>`<label>${k==='weight'?r.unit:k}<input type="number" required data-field="${k}" min="${k==='weight'?(r.unit==='kg'?0:0.01):1}" max="10000" step="${k==='weight'?'0.01':1}" value="${esc(r[k])}" placeholder="${k==='weight'&&r.unit==='kg'?'0':'–'}"></label>`).join('')}</div>
@@ -645,7 +649,11 @@ async function act(action){
  case 'day':diary=arg;exercise='';personalKey='';go('Progress',false,offset);$('#diary')?.closest('section').scrollIntoView({block:'start'});break
  case 'prev':case 'next':if(a==='next'&&offset>=0)break;diary='';offset+=a==='prev'?-1:1;dates();render();break
  case 'history':diary='';exercise=arg;personalKey='';go('Progress');break
- case 'edit':selectedDay=i;draft=structuredClone(plan[i]);editDay();break
+ case 'edit':
+  if(savedGoal()){draftGoal=savedGoal();weekDraft=structuredClone(plan);reviewWeek(i)}
+  else{selectedDay=i;draft=structuredClone(plan[i]);editDay()}
+  break
+ case 'goalSetup':builderSetup();$('#splitBase').value='current';$('#splitBase').dispatchEvent(new Event('change'));break
  case 'workout':{
  const date=page==='Progress'&&diary||today
  log(undefined,date);break
@@ -653,10 +661,11 @@ async function act(action){
  case 'builder':builderSetup();break
  case 'draftWeek':startWeek();break
  case 'addSplit':startWeek(arg);break
- case 'draftDay':reviewWeek(i,$('#pick').value.trim());break
+ case 'draftDay':if($('#form').reportValidity())reviewWeek(i,$('#pick').value.trim());break
  case 'dropMove':{
   const session=weekDraft[editIndex]
   session.names.splice(i,1)
+  session.targets?.splice(i,1)
   if(!session.names.length)session.title='Rest day'
   reviewWeek(editIndex,$('#pick').value.trim());break
  }
@@ -743,9 +752,9 @@ dialog.addEventListener('submit',async e=>{
  if(kind==='delete')body={id:deleting}
  if(kind==='weekPlan'){
   if($('#pick').value.trim())throw Error('Tap Add to include the exercise or clear the search before saving.')
-  const updated=weekDraft.map(d=>({title:d.title.trim()||(d.names.length?'Workout':'Rest day'),names:d.names}))
+  const updated=weekDraft.map(d=>({title:d.title.trim()||(d.names.length?'Workout':'Rest day'),names:d.names,targets:d.targets}))
   if(!updated.some(d=>d.names.length))throw Error('Add at least one exercise before saving your week.')
-  await api('plan',{plan:updated})
+  await api('plan',{plan:updated,goal:draftGoal})
   dialog.close()
   await load()
   go('My split')
