@@ -30,8 +30,12 @@ async function alerts(){
  const current=$('#checkingPush')
  const manager=await pushManager()
  const sub=await manager.getSubscription()
- const status=await api('push-key',{endpoint:sub?.endpoint})
+ const status=await api('push-key',{endpoint:sub?.endpoint}).catch(()=>null)
  if(!dialog.open||!current.isConnected)return
+ if(typeof status?.key!=='string'||!status.key){
+  modal(title,'<div class="alertState">'+icon('bell-off')+'Notifications unavailable</div><p>RepClub couldn’t load notification settings. Check your connection and try again.</p>'+button('alerts','Try again','refresh-cw','outline'))
+  return
+ }
  applicationKey=Uint8Array.from(atob(status.key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))
  const enabled=status.active&&Notification.permission==='granted'
  markAlerts(enabled)
@@ -106,7 +110,7 @@ function syncAlerts(){
     pushManager().then(m=>m.getSubscription()).then(async sub=>{
      if(!sub){markAlerts(false);return}
      const status=await api('push-key',{endpoint:sub.endpoint})
-     if(!status.active)await api('subscription',{subscription:sub.toJSON()})
+     if(status?.key&&!status.active)await api('subscription',{subscription:sub.toJSON()})
     }).catch(()=>{})
    }
   }

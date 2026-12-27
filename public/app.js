@@ -68,7 +68,7 @@ function installHelp(){
 }
 let splitOwner=0
 if(Object.hasOwn(pages,window.history.state?.section))page=window.history.state.section
-function go(name,fromBack=false){
+function go(name,fromBack=false,weekOffset=0){
  if(!fromBack){
   if(name==='Dashboard'&&window.history.state?.section){window.history.back();return}
   if(name!=='Dashboard'){
@@ -76,7 +76,7 @@ function go(name,fromBack=false){
    window.history[method]({section:name},'','/')
   }
  }
- selectedMonth='';page=name;offset=0;splitOwner=0;dates();render();window.scrollTo(0,0)
+ selectedMonth='';page=name;offset=weekOffset;splitOwner=0;dates();render();window.scrollTo(0,0)
  if(name==='Challenges'||name==='Progress')refresh().catch(showError)
 }
 window.addEventListener('popstate',event=>{
@@ -86,22 +86,73 @@ window.addEventListener('popstate',event=>{
 })
 function render(){
  const views={'Dashboard':dashboard,'My split':split,'Exercises':exercises,'Progress':progress,'Crew feed':feed,'Challenges':challenge}
+ const greeting=page==='Dashboard'?`<div class="greet">${avatar(uid)}<div><small>Hi ${esc(me.name)} 👋</small><h1>Build Better <em>Habits</em></h1></div></div>`:`<h1>${page}</h1>`
  app.innerHTML=`<aside>${brand()}<nav>${Object.entries(pages).map(([p,i])=>button('go:'+p,'<span>'+p+'</span>',i,p===page?'selected':'')).join('')}</nav>
  <div class="bottom">${preview?button('profiles','Set up your crew','user-plus','setup'):button('profiles','Settings','settings')}
  ${button('profiles',avatar(uid)+'<span>'+esc(me.name)+'<small>'+(preview?'Preview mode':'My profile')+'</small></span>'+icon('chevrons-up-down'),'','member')}</div></aside>
- <main><header><h1>${page}</h1><div class="date">${icon('calendar-days')}${fmt(today,{weekday:'long',month:'long',day:'numeric'})}</div>${button('alerts','<span class="sr">Notifications</span>','bell','bellButton')}${button('chat:0','Chat','messages-square','chatOpen')}${button('profiles','<span class="sr">Settings</span>','settings','mobile gear')}</header>
+ <main><header>${greeting}<div class="date">${icon('calendar-days')}${fmt(today,{weekday:'long',month:'long',day:'numeric'})}</div>${button('alerts','<span class="sr">Notifications</span>','bell','bellButton')}${button('chat:0','Chat','messages-square','chatOpen')}${button('profiles','<span class="sr">Settings</span>','settings','mobile gear')}</header>
  ${preview?'<div class="preview">'+button('profiles','Preview · Set up crew','user-plus')+'</div>':''}
  ${views[page]()}</main>`
+ document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-label',b.textContent))
  icons();landscape();if(typeof updateBadge==="function")updateBadge()
  window.dispatchEvent(new Event('club-ready'))
+}
+function weekStrip(){
+ const label=fmt(week[0])+' – '+fmt(week[6],{month:'short',day:'numeric',year:'numeric'})
+ const pills=week.map((d,i)=>{
+  const isNow=d===today
+  const hasLog=me.days.includes(d)||workouts.some(w=>w.date===d)
+  const dayNum=String(Number(d.slice(-2))).padStart(2,'0')
+  return `<button type="button" class="dayPill ${isNow?'today':''} ${hasLog?'active':''}" data-action="day:${d}" ${d>today?"disabled":""} aria-label="${days[i]} ${fmt(d)}"><span>${days[i].slice(0,3)}</span><b>${dayNum}</b></button>`
+ }).join('')
+ return `<div class="weekWrap"><div class="weekHead">${button('prev','<span class="sr">Previous week</span>','chevron-left','weekNav')}<strong>${label}</strong>${offset<0?button('next','<span class="sr">Next week</span>','chevron-right','weekNav'):'<span class="weekNav"></span>'}</div><div class="weekStrip">${pills}</div></div>`
+}
+function ringSvg(pcts){
+ const specs=[[72,11,'#ff3b6b',pcts[0]],[54,11,'#22d3ee',pcts[1]],[36,11,'#facc15',pcts[2]]]
+ const rings=specs.map(([r,sw,color,p])=>{
+  const c=2*Math.PI*r,clamped=Math.max(0,Math.min(1,p||0))
+  return `<circle cx="88" cy="88" r="${r}" fill="none" stroke="var(--line)" stroke-width="${sw}"/><circle cx="88" cy="88" r="${r}" fill="none" stroke="${clamped?color:'none'}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${(clamped*c).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 88 88)"/>`
+ }).join('')
+ return `<svg class="concentric" viewBox="0 0 176 176" aria-hidden="true">${rings}</svg>`
+}
+function progressCard(ws){
+ const counts=[week.filter(d=>me.days.includes(d)).length,new Set(ws.map(w=>w.date)).size,new Set(entries.filter(e=>e.kind==='post'&&e.user===uid&&week.includes(e.day)).map(e=>e.day)).size]
+ const labels=['Active days','Workout days','Days shared']
+ const icons=['footprints','dumbbell','camera']
+ const colors=['#ff3b6b','#22d3ee','#facc15']
+ return `<section class="dailyCard"><div class="line dailyHead"><div class="dailyTitle"><div class="tile orange">${icon('bar-chart-3')}</div><div><h2>Weekly progress</h2><small>${fmt(week[0])} – ${fmt(week[6])}</small></div></div>${button('seeWeek','View all','','link accentLink')}</div>
+ <div class="dailyBody">${ringSvg(counts.map(n=>n/7))}<div class="ringStats">${counts.map((n,i)=>`<div class="ringStat"><small><span style="color:${colors[i]}">${icon(icons[i])}</span>${labels[i]}</small><b>${n} / 7</b><div class="miniBar"><i style="width:${100*n/7}%;background:${colors[i]}"></i></div></div>`).join('')}</div></div></section>`
+}
+function arcGauge(ws){
+ const total=week.filter(d=>me.days.includes(d)).length
+ const pct=total/7
+ const rows=[{r:118,n:37},{r:104,n:33},{r:90,n:29},{r:76,n:25}]
+ let dots=''
+ for(const {r,n} of rows){
+  for(let k=0;k<n;k++){
+   const t=k/(n-1),ang=Math.PI*(1-t)
+   const x=(145+r*Math.cos(ang)).toFixed(1),y=(142-r*Math.sin(ang)).toFixed(1)
+   const on=k<Math.round(n*pct)
+   dots+=`<circle cx="${x}" cy="${y}" r="${on?4.1:3.6}" fill="${on?'#ff6a13':'var(--line)'}"/>`
+  }
+ }
+ const sets=ws.flatMap(w=>w.items).reduce((a,i)=>a+(i.unit==='kg'?i.sets:0),0)
+ const moves=sessionBests(ws).length
+ return `<section class="gaugeCard"><div class="dailyTitle"><div class="tile orange">${icon('zap')}</div><div><h2>Weekly activity</h2><small>${fmt(week[0])} – ${fmt(week[6])}</small></div></div>
+ <div class="arcWrap"><svg viewBox="0 0 290 160" class="arcSvg" aria-hidden="true">${dots}</svg><div class="arcCenter"><strong>${total}/7</strong><small>Active days</small></div></div>
+ <div class="arcFoot"><div><b>${ws.length}</b><span>Workouts</span></div><div><b>${sets}</b><span>Strength sets</span></div><div><b>${moves}</b><span>Exercises</span></div></div></section>`
 }
 function stat(i,c,label,value,unit,foot){return `<section class="stat"><div class="tile ${c}">${icon(i)}</div><div><small>${label}</small><strong>${value} <em>${unit}</em></strong><small>${foot}</small></div></section>`}
 function dashboard(){
  let d=plan[day],ws=workouts.filter(w=>week.includes(w.date)),s=streak(me)
- return `<div class="hero"><canvas width="2200" height="520"></canvas><div class="copy"><div class="eyebrow"><b></b> TODAY’S WORKOUT</div>
+ return `${weekStrip()}
+ ${progressCard(ws)}
+ <div class="sectionHead"><h2>Today’s Workout</h2>${button('go:My split','See All','','link accentLink')}</div>
+ <div class="hero"><canvas width="2200" height="520"></canvas><div class="copy"><div class="eyebrow"><b></b> TRAINING PLAN</div>
  <h2>${esc(d.title||'Rest day')}</h2><p>${d.names.length?d.names.length+' exercises':'Recovery'} <span>•</span> ${days[day]} ${button('go:My split','View split','arrow-up-right','link')}</p>
  <div class="actions">${button('workout','Log workout','plus','primary')}${button('check',active?'Checked in':'Gym check-in',active?'check-check':'map-pin','glass')}</div></div></div>
- <div class="stats">${stat('flame','orange','Current streak',s,s===1?'day':'days',active?'Active today':'Check in today')}${stat('dumbbell','violet','Workouts',ws.length,'','This week')}${stat('calendar-check','blue','Active days',week.filter(d=>me.days.includes(d)).length,'/ 7','This week')}</div>
+ <div class="sectionHead"><h2>Quick Stats</h2>${button('go:Progress','See All','','link accentLink')}</div>
+ <div class="stats">${stat('flame','orange','Current streak',s,s===1?'day':'days',active?'Active today':'Check in today')}${stat('dumbbell','violet','Workouts',ws.length,'',offset?'Selected week':'This week')}${stat('calendar-check','blue','Active days',week.filter(d=>me.days.includes(d)).length,'/ 7',offset?'Selected week':'This week')}</div>
  ${musicBar()}
  <div class="grid"><section><div class="line"><h2>Weekly activity</h2>${button('go:Progress','Progress','arrow-up-right','link')}</div>${chart()}</section>
  <section><div class="line"><h2>My crew</h2>${button('go:Crew feed','Feed','arrow-up-right','link')}</div>${crew()}</section></div>
@@ -295,7 +346,7 @@ function compareCrew(){
  const ranked=users.map(u=>({u,value:score(u,week),last:score(u,lastWeek)})).sort((a,b)=>b.value-a.value)
  const max=ranked[0]?.value||1
  return `${header}
- <div class="line weekNav">${button('prev','<span class="sr">Previous week</span>','chevron-left','outline')}<b>${fmt(week[0])} – ${fmt(week[6])}</b>${offset?button('next','<span class="sr">Next week</span>','chevron-right','outline'):'<span></span>'}</div>
+ <small>${fmt(week[0])} – ${fmt(week[6])}</small>
  <small>Change from previous week</small>
  <select id="compareMetric" aria-label="Compare crew by">${Object.entries(labels).map(([key,label])=>'<option value="'+key+'" '+(key===comparison?'selected':'')+'>'+label+'</option>').join('')}</select>
  ${ranked.map(({u,value,last})=>{
@@ -354,8 +405,10 @@ function personalProgress(){
  ${sessions.length>5?'<small>Showing the last 5 of '+sessions.length+' sessions</small>':''}</section>`
 }
 function progress(){
+ const wsWeek=workouts.filter(w=>week.includes(w.date))
  const ws=workouts.filter(w=>(!diary||w.date===diary)&&(!exercise||w.items.some(i=>i.name===exercise))),items=ws.flatMap(w=>w.items.filter(i=>i.name===exercise))
- return `${personalProgress()}
+ return `${weekStrip()}${arcGauge(wsWeek)}
+ ${personalProgress()}
  ${compareCrew()}
  <section><div class="line"><h2>Workout history</h2>${button('workout','Log workout','plus','primary')}</div><select id="exercise"><option value="">All exercises</option>${catalog().map(i=>'<option '+(exercise===i.name?'selected':'')+'>'+esc(i.name)+'</option>').join('')}</select>
  <div class="line diary"><input id="diary" type="date" aria-label="Filter history by date" max="${today}" value="${diary}">${button('all','All dates','calendar-days','outline')}</div>
@@ -588,7 +641,9 @@ async function act(action){
  case 'access':await signInWithLink($('#accessKey').value);break
  case 'profile':sign(i);break
  case 'install':if(installer){await installer.prompt();installer=null;dialog.close()}break
- case 'prev':case 'next':offset+=a==='prev'?-1:1;dates();render();break
+ case 'seeWeek':diary='';exercise='';personalKey='';go('Progress',false,offset);break
+ case 'day':diary=arg;exercise='';personalKey='';go('Progress',false,offset);$('#diary')?.closest('section').scrollIntoView({block:'start'});break
+ case 'prev':case 'next':if(a==='next'&&offset>=0)break;diary='';offset+=a==='prev'?-1:1;dates();render();break
  case 'history':diary='';exercise=arg;personalKey='';go('Progress');break
  case 'edit':selectedDay=i;draft=structuredClone(plan[i]);editDay();break
  case 'workout':{

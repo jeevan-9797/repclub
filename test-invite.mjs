@@ -19,7 +19,8 @@ const browser={FormData,
  }
 }
 browser.window=browser
-vm.runInNewContext(fs.readFileSync('public/app.js','utf8'),browser)
+vm.createContext(browser)
+vm.runInContext(fs.readFileSync('public/app.js','utf8'),browser)
 await new Promise(resolve=>setImmediate(resolve))
 assert.equal(browser.history,nativeHistory)
 assert.deepEqual(calls,['/','/api/access','/api/state'])
@@ -68,3 +69,17 @@ assert.deepEqual(Array.from(sessions[0].sessions,s=>[s.weight,s.reps]),[[60,8],[
 assert.equal(sessions[0].best.weight,62.5)
 assert.equal(browser.sessionBests([{items:[press(0,8),press(0,12)]}])[0].best.reps,12)
 console.log('Per-session strength records, paired reps and bodyweight sets passed.')
+
+vm.runInContext(`
+ dates()
+ uid=1
+ me={days:[week[0]]}
+ workouts=[{date:week[0],items:[{name:'Bench Press',unit:'kg',weight:60,reps:8,sets:3}]}]
+ entries=[1,1,2].map(user=>({user,kind:'post',day:user===1?week[0]:week[1]}))
+`,browser)
+assert.equal(browser.ringSvg([0,0,0]).match(/stroke="none"/g).length,3)
+assert.equal(browser.progressCard(vm.runInContext('workouts',browser)).match(/1 \/ 7/g).length,3)
+assert.match(browser.arcGauge(vm.runInContext('workouts',browser)),/3<\/b><span>Strength sets/)
+assert.equal(browser.weekStrip().match(/data-action="day:/g).length,7)
+assert.doesNotMatch(browser.weekStrip(),/data-action="next"/)
+console.log('Weekly rings, gauge and calendar passed.')
