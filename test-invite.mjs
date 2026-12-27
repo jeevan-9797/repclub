@@ -83,3 +83,30 @@ assert.match(browser.arcGauge(vm.runInContext('workouts',browser)),/3<\/b><span>
 assert.equal(browser.weekStrip().match(/data-action="day:/g).length,7)
 assert.doesNotMatch(browser.weekStrip(),/data-action="next"/)
 console.log('Weekly rings, gauge and calendar passed.')
+
+for(const file of ['library','splits'])vm.runInContext(fs.readFileSync('public/'+file+'.js','utf8'),browser)
+const moves=vm.runInContext('library',browser)
+const byName=new Map(moves.map(m=>[m.name,m]))
+assert.equal(byName.size,moves.length)
+assert(moves.length>=268)
+for(const move of moves){
+ assert(move.name.length<=55)
+ assert.match(browser.formLink(move.name),/youtube\.com\/watch\?v=[\w-]{11}"/)
+}
+assert.match(browser.formLink('Own lift & row'),/results\?search_query=Own%20lift%20%26%20row/)
+for(const name of ['Plank','Running','Wall Sit','Farmer Carry','Dead Hang','Battle Ropes'])assert.equal(byName.get(name).unit,'min')
+for(const kit of ['gym','body','dumbbells']){
+ for(const routine of ['auto','full','upper','push']){
+  for(let count=1;count<=7;count++){
+   const chosen=[0,2,4,6,1,3,5].slice(0,count)
+   const week=browser.suggestWeek(chosen,kit,routine)
+   assert.equal(week.length,7)
+   week.forEach(({names},i)=>{
+    assert.equal(names.length,chosen.includes(i)?5:0)
+    assert.equal(new Set(names).size,names.length)
+    for(const name of names)assert(byName.has(name),name)
+   })
+  }
+ }
+}
+console.log('Exercise library, YouTube link formats, equipment and 84 split combinations passed.')

@@ -173,8 +173,6 @@ function split(){
  weekPlan.map((d,i)=>`<section class="line"><div><small>${days[i]}${day===i?' · Today':''}</small><h2>${esc(d.title)}</h2><p>${d.names.map(esc).join(' · ')||'No exercises planned'}</p></div>${mine?button('edit:'+i,'Edit','pencil','outline'):''}</section>`).join('')
 }
 function catalog(){return [...library,...Array.from(new Set([...workouts.flatMap(w=>w.items.map(i=>i.name)),...plan.flatMap(d=>d.names)])).filter(n=>!library.some(i=>i.name===n)).map(name=>({name,group:'Custom',unit:workouts.flatMap(w=>w.items).find(i=>i.name===name)?.unit||'kg'}))]}
-function exercises(){return `<div class="line"><input id="search" placeholder="Search exercises…" aria-label="Search exercises"><select id="filter" aria-label="Muscle group"><option>All groups</option>${Object.keys(groups).concat('Custom').map(g=>'<option>'+g+'</option>').join('')}</select>${button('custom','Custom','plus','primary')}</div><section id="results">${results()}</section>`}
-function results(q='',group='All groups'){return catalog().filter(i=>(group==='All groups'||group===i.group)&&i.name.toLowerCase().includes(q.toLowerCase())).map(i=>`<div class="person"><div><b>${esc(i.name)}</b><small>${i.group}</small></div>${button('history:'+esc(i.name),'','chart-spline','push')}${button('log:'+esc(i.name),'Log','plus','outline')}</div>`).join('')||'No matches. Add a custom exercise.'}
 function workoutHistory(ws){return ws.map(w=>`<div class="record"><div class="line"><b>${fmt(w.date,{weekday:'short',month:'short',day:'numeric',year:'numeric'})}</b>${button('delete:'+w.id,'','trash-2')}</div>${w.items.filter(i=>!exercise||i.name===exercise).map(i=>'<p>'+esc(i.name)+' · '+(i.unit==='kg'?i.sets+' × '+i.reps+' reps · '+i.weight+' kg':i.weight+' min')+'</p>').join('')}</div>`).join('')||'<p>No sessions logged yet.</p>'}
 let diary=''
 let comparison='workouts'
@@ -459,8 +457,10 @@ function bindFinder(add){
   const space=input.getBoundingClientRect().top-top-8
   if(overflow>0&&space>0)dialog.scrollTop+=Math.min(overflow,space)
  }
- viewport?.addEventListener('resize',keepVisible)
- dialog.addEventListener('close',()=>viewport?.removeEventListener('resize',keepVisible),{once:true})
+ dialog.finderWatch?.abort()
+ const watch=dialog.finderWatch=new AbortController()
+ viewport?.addEventListener('resize',keepVisible,{signal:watch.signal})
+ dialog.addEventListener('close',()=>watch.abort(),{once:true,signal:watch.signal})
  let results=[],selected=-1
  function hide(){
   box.hidden=true
@@ -471,7 +471,7 @@ function bindFinder(add){
   const query=normalize(input.value)
   const terms=query.replace(/\bbiceps\b/g,'bicep').replace(/\btriceps\b/g,'tricep').split(' ')
   results=items.filter(({name,group})=>{
-   const text=normalize(name+' '+group)
+   const text=normalize(name+' '+group+' '+(bodyAliases[group]||''))
    return terms.every(word=>text.includes(word))
   })
   const rank=i=>normalize(i.name)===query?0:normalize(i.group)===query?1:normalize(i.name).startsWith(query)?2:3
@@ -540,7 +540,7 @@ function newRow(name){
 function fields(i,r){
  const last=previous(r.name)
  return `<div class="line"><input required maxlength="55" placeholder="Exercise" list="names" aria-label="Exercise" value="${esc(r.name)}" data-field="name">${button('remove:'+i,'','x')}</div>
- <small>${last?'Last time · '+(last.unit==='kg'?last.sets+' × '+last.reps+' reps · '+last.weight+' kg':last.weight+' min'):'No previous entry'}</small>
+ <small>${last?'Last time · '+(last.unit==='kg'?last.sets+' × '+last.reps+' reps · '+last.weight+' kg':last.weight+' min'):'No previous entry'}</small>${formLink(r.name)}
  <div class="numbers"><label>Track<select data-field="unit"><option>kg</option><option ${r.unit==='min'?'selected':''}>min</option></select></label>
  ${(r.unit==='kg'?['sets','reps','weight']:['weight']).map(k=>`<label>${k==='weight'?r.unit:k}<input type="number" required data-field="${k}" min="${k==='weight'?(r.unit==='kg'?0:0.01):1}" max="10000" step="${k==='weight'?'0.01':1}" value="${esc(r[k])}" placeholder="${k==='weight'&&r.unit==='kg'?'0':'–'}"></label>`).join('')}</div>
  ${r.unit==='kg'?button('set:'+i,'Add different set','plus','link'):''}`
@@ -650,6 +650,16 @@ async function act(action){
  const date=page==='Progress'&&diary||today
  log(undefined,date);break
  }
+ case 'builder':builderSetup();break
+ case 'draftWeek':startWeek();break
+ case 'addSplit':startWeek(arg);break
+ case 'draftDay':reviewWeek(i,$('#pick').value.trim());break
+ case 'dropMove':{
+  const session=weekDraft[editIndex]
+  session.names.splice(i,1)
+  if(!session.names.length)session.title='Rest day'
+  reviewWeek(editIndex,$('#pick').value.trim());break
+ }
  case 'custom':log([]);break
  case 'log':log([arg]);break
  case 'findExtra':$('#pick').focus();$('#finder').scrollIntoView({block:'center'});break
@@ -663,7 +673,7 @@ function showError(e){if(dialog.open)$('#error').textContent=e.message;else toas
 document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(b)act(b.dataset.action).catch(showError)})
 document.addEventListener('input',e=>{
  let el=e.target,k=el.dataset.field
- if(el.id==='search'||el.id==='filter'){$('#results').innerHTML=results($('#search').value,$('#filter').value);icons()}
+ if(el.id==='search'||el.id==='filter'){$('#results').innerHTML=exerciseList($('#search').value,$('#filter').value);icons()}
  if(k){
   const row=rows[+el.closest('.entry').dataset.index]
   row[k]=el.value
@@ -731,6 +741,16 @@ dialog.addEventListener('submit',async e=>{
  }
  if(kind==='login'){body={id:profile,...Object.fromEntries(fd)};exercise='';diary='';offset=0}
  if(kind==='delete')body={id:deleting}
+ if(kind==='weekPlan'){
+  if($('#pick').value.trim())throw Error('Tap Add to include the exercise or clear the search before saving.')
+  const updated=weekDraft.map(d=>({title:d.title.trim()||(d.names.length?'Workout':'Rest day'),names:d.names}))
+  if(!updated.some(d=>d.names.length))throw Error('Add at least one exercise before saving your week.')
+  await api('plan',{plan:updated})
+  dialog.close()
+  await load()
+  go('My split')
+  return toast('Your weekly split is saved')
+ }
  if(kind==='plan'){
  if($('#pick').value.trim())throw Error('Select a result, tap Add for a custom exercise, or clear your search before saving.')
  let updated=structuredClone(plan),names=$('#moves').value.split('\n').map(n=>n.trim()).filter(Boolean)

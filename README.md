@@ -1,5 +1,9 @@
 # RepClub
 
+**Exercises → Build split** opens a private draft. Start with a blank week, adjust your current plan or select training days, equipment and a routine for a suggested week. Automatic selection uses full body for 1–3 days, upper/lower for 4, a hybrid for 5 and push/pull/legs for 6–7. Review the draft and choose **Save my week** to replace your own split. Use **+ Split** beside an exercise to add it to a day in your current plan.
+
+Browse Exercises by body part or search by muscle. **Watch form** opens a YouTube demonstration in a separate tab. Custom movements use **Search YouTube** instead. The links are also available in the workout log and split builder.
+
 **Progress → Crew comparison → Overall** ranks members by the average percentage change across their qualifying exercises in the selected period. Each exercise counts once, including negative or unchanged results. The score compares first and latest daily bests using kg for weighted exercises, reps for exercises logged entirely at 0 kg, and minutes for timed activities. Exercises need two logged days and a positive starting value. Tap a name to see the exact exercises included. Members may have different exercise counts and selections.
 
 **My progress** compares your latest session with the previous one and shows your personal best and five most recent sessions. Each session uses the heaviest single set with reps breaking ties, the most reps for bodyweight exercises or the longest timed entry.

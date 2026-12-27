@@ -831,3 +831,47 @@ html[data-theme=dark]{color-scheme:dark;background:#070606}
 .crewScore progress::-webkit-progress-bar{background:var(--line)}
 .crewScore progress::-webkit-progress-value{background:var(--fill);border-radius:10px}
 .crewScore progress::-moz-progress-bar{background:var(--fill)}
+
+/* Exercise library and split builder */
+.splitIntro{background:linear-gradient(125deg,var(--accent-soft),var(--panel));border-color:var(--accent-border)}
+.splitIntro p{max-width:480px;font-size:13px}
+.exerciseTools{margin:22px 0 12px}
+.exerciseTools .outline,.moveActions button{padding:9px 12px}
+#search{font-size:16px}
+#filter{margin:10px 0 0;width:100%;max-width:none;font-size:15px}
+#results{padding:4px 16px}
+.bodyGroup+.bodyGroup,.moveItem,.draftList .line{border-top:1px solid var(--line)}
+.bodyGroup summary,.moveItem,.moveActions,.formGuide{display:flex;align-items:center}
+.bodyGroup summary{cursor:pointer;gap:9px;padding:16px 0;font-size:16px;font-weight:800;list-style:none}
+.bodyGroup summary::-webkit-details-marker{display:none}
+.bodyGroup summary small{margin-left:auto;border-radius:20px;background:var(--field);padding:3px 10px}
+.bodyGroup[open] summary svg{transform:rotate(180deg)}
+.moveItem{padding:12px 0;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.moveItem>div:first-child,.draftList .line>div{flex:1;min-width:116px;overflow-wrap:anywhere}
+.moveActions{margin-left:auto;gap:5px}
+.moveActions button{padding:9px;font-size:12px;min-height:38px}
+.moveActions button svg{width:15px}
+a.formGuide{gap:5px;width:fit-content;min-height:32px;color:var(--accent);text-decoration:none;font-size:13px;font-weight:750;margin-top:2px}
+.formGuide svg{width:17px;height:17px}
+[data-theme=light] a.formGuide{color:#b33c06}
+.buildDays,.draftDays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.buildDays label{margin-top:8px;position:relative}
+.buildDays input{position:absolute;opacity:0;width:1px;height:1px}
+.buildDays span,.draftDays button{display:block;text-align:center;border-radius:10px;background:var(--field);border:1px solid var(--line);padding:12px 0;cursor:pointer;font-size:12px;font-weight:800}
+.buildDays input:focus-visible+span{outline:2px solid var(--accent)}
+.buildDays input:checked+span,.draftDays button[aria-pressed=true]{background:var(--accent);color:#211206}
+.draftDays button[aria-pressed=true] small{color:inherit}
+.draftDays small{margin-top:4px}
+.draftList .line{padding:8px 0}
+.draftList button{padding:10px}
+.weekReview{padding:12px;border:1px solid var(--line);border-radius:14px}
+.weekReview summary{cursor:pointer}
+.weekReview p{font-size:13px;overflow-wrap:anywhere}
+#form[data-kind=weekPlan] #matches{position:relative;margin-bottom:12px}
+@media(max-width:400px){
+ .moveActions{gap:2px}
+ .moveActions button{padding:8px}
+ .buildDays span,.draftDays button{font-size:11px}
+ .moveItem{font-size:13px}
+ #results{padding:2px 12px}
+}
