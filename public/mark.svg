@@ -1,1 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="18" fill="#ff6a13"/><path stroke="#ffffff" stroke-linecap="round" stroke-width="7" d="M8 32H56M15 21V43M24 15V49M40 15V49M49 21V43" transform="rotate(-35 32 32)"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>RepClub</title>
+  <defs>
+    <radialGradient id="obsidian" cx="35%" cy="8%" r="85%">
+      <stop stop-color="#382015"/>
+      <stop offset=".54" stop-color="#16100e"/>
+      <stop offset="1" stop-color="#070606"/>
+    </radialGradient>
+    <linearGradient id="solar" x1="0" y1="0" x2=".3" y2="1">
+      <stop stop-color="#ff993d"/>
+      <stop offset=".52" stop-color="#ff7016"/>
+      <stop offset="1" stop-color="#ff5005"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="29" fill="url(#obsidian)"/>
+  <g transform="rotate(-38 64 64)" fill="url(#solar)">
+    <rect x="12" y="58" width="104" height="12" rx="5"/>
+    <rect x="18" y="44" width="12" height="40" rx="5"/>
+    <rect x="34" y="32" width="15" height="64" rx="6"/>
+    <rect x="79" y="32" width="15" height="64" rx="6"/>
+    <rect x="98" y="44" width="12" height="40" rx="5"/>
+  </g>
+</svg>

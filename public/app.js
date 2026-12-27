@@ -56,7 +56,7 @@ async function load(){
  render()
 }
 function streak(u){let i=u.days.includes(today)?0:1,start=i;while(u.days.includes(dateAt(-i)))i++;return i-start}
-function brand(){return '<div class="brand"><img src="/mark.svg">RepClub</div>'}
+function brand(){return '<div class="brand"><img src="/mark.svg?v=orange1">RepClub</div>'}
 function profiles(){
  return button('profile:'+db.slot,avatar(db.slot)+'Set up my profile','','member')
 }

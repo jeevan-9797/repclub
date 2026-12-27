@@ -14,7 +14,7 @@ self.addEventListener('push',event=>{
  }
  event.waitUntil(Promise.all([self.registration.showNotification('RepClub',{
   body:labels[data.kind]||'New activity in your crew.',
-  icon:'/icon-192.png',
+  icon:'/repclub-192.png',
   tag:'repclub-'+data.recipient+'-'+data.kind+'-'+data.room,
   renotify:true,
   data
