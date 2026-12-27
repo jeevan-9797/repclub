@@ -399,6 +399,7 @@ function personalProgress(){
  <select id="personalExercise" aria-label="My exercise">${lifts.map(l=>`<option value="${esc(l.key)}" ${l===lift?'selected':''}>${esc(l.name)}${l.unit==='min'?' · min':''}</option>`).join('')}</select>
  <div class="topSets">${[[latest,'Latest session'],[best,'Personal best']].map(([s,label])=>`<div><small>${label}</small><strong>${display(s)}</strong><small>${dateLabel(s)}</small></div>`).join('')}</div>
  <div class="sessionDelta"><b>${change}</b>${prior?'<small>vs. '+dateLabel(prior)+' · '+display(prior)+'</small>':''}</div>
+ ${loadHint(lift.name,lift.unit)}
  <h3>${timed?'Longest time':bodyweight?'Most reps':'Heaviest set'} per session</h3>
  ${recent.map(s=>`<div class="sessionBar"><small>${dateLabel(s)}</small><progress aria-label="${dateLabel(s)} · ${display(s)}" max="${value(best)}" value="${value(s)}"></progress><b>${display(s)}</b></div>`).join('')}
  ${sessions.length>5?'<small>Showing the last 5 of '+sessions.length+' sessions</small>':''}</section>`
@@ -543,7 +544,7 @@ function fields(i,r){
  const session=plan[+$('#workoutSplit').value]
  const target=session?.targets?.[session.names.indexOf(r.name)]
  return `<div class="line"><input required maxlength="55" placeholder="Exercise" list="names" aria-label="Exercise" value="${esc(r.name)}" data-field="name">${button('remove:'+i,'','x')}</div>
- ${target?'<small class="goalBadge">Target · '+targetText(target)+'</small>':''}
+ ${r.unit==='kg'?loadHint(r.name,r.unit,session,i):target?.seconds?'<small class="goalBadge">Target · '+targetText(target)+'</small>':''}
  <small>${last?'Last time · '+(last.unit==='kg'?last.sets+' × '+last.reps+' reps · '+last.weight+' kg':last.weight+' min'):'No previous entry'}</small>${formLink(r.name)}
  <div class="numbers"><label>Track<select data-field="unit"><option>kg</option><option ${r.unit==='min'?'selected':''}>min</option></select></label>
  ${(r.unit==='kg'?['sets','reps','weight']:['weight']).map(k=>`<label>${k==='weight'?r.unit:k}<input type="number" required data-field="${k}" min="${k==='weight'?(r.unit==='kg'?0:0.01):1}" max="10000" step="${k==='weight'?'0.01':1}" value="${esc(r[k])}" placeholder="${k==='weight'&&r.unit==='kg'?'0':'–'}"></label>`).join('')}</div>
@@ -575,7 +576,9 @@ function log(names,date=today){
  choose(names?-1:dayFor(date))
  picker.onchange=()=>choose(+picker.value)
  calendar.onchange=()=>{
-  if(calendar.validity.valid&&+picker.value!==-1)choose(dayFor(calendar.value))
+  if(!calendar.validity.valid)return
+  if(+picker.value!==-1)choose(dayFor(calendar.value))
+  else drawRows()
  }
  bindFinder(name=>{
   if(rows.length>=100){$('#error').textContent='Use up to 100 entries per workout.';return false}
@@ -672,6 +675,16 @@ async function act(action){
  case 'custom':log([]);break
  case 'log':log([arg]);break
  case 'findExtra':$('#pick').focus();$('#finder').scrollIntoView({block:'center'});break
+ case 'useLoad':{
+  const [index,weight]=parts.map(Number)
+  const entry=$('.entry[data-index="'+index+'"]')
+  if(entry&&rows[index]?.unit==='kg'){
+   rows[index].weight=weight
+   entry.querySelector('[data-field=weight]').value=weight
+   entry.querySelector('.loadHint button')?.remove()
+  }
+  break
+ }
  case 'set':rows.splice(i+1,0,{...rows[i],sets:1});drawRows();break
  case 'remove':rows.splice(i,1);drawRows();break
  case 'check':if(active)return toast('Already checked in today');await api('checkin',{date:today});await load();toast('Checked in for today!');break

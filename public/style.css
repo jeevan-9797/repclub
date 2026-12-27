@@ -873,6 +873,11 @@ a.formGuide{gap:5px;width:fit-content;min-height:32px;color:var(--accent);text-d
 .targetFields label{margin:0;text-transform:capitalize}
 .targetFields input{padding:8px 10px;border-radius:10px;margin-top:3px}
 #goalNote{margin:7px 0 14px}
+.loadHint{background:var(--accent-soft);padding:12px 14px;border-radius:14px;margin:12px 0}
+.loadHint .line small{margin:0 0 3px;color:var(--ink)}
+.loadHint b{font-size:16px}
+.loadHint>small{display:block;line-height:1.45;margin-top:6px;color:var(--ink);font-weight:500}
+.loadHint button{padding:10px 16px}
 #form[data-kind=weekPlan] #matches{position:relative;margin-bottom:12px}
 @media(max-width:400px){
  .moveActions{gap:2px}

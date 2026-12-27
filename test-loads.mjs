@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import vm from 'node:vm'
+const ctx={num:String}
+vm.runInNewContext(fs.readFileSync('public/loads.js','utf8'),ctx)
+const row=(weight=60,reps=7,sets=3)=>({name:'Bench Press',weight,reps,sets,unit:'kg'})
+const session=(day,...items)=>({date:'2026-01-'+String(day).padStart(2,'0'),items:items.length?items:[row()]})
+const advise=(logs,reps=5)=>ctx.loadAdvice(logs,'bench press','2026-01-20',{sets:3,reps},true)
+assert.equal(advise([]).weight,undefined)
+assert.equal(advise([session(18)]).weight,60)
+assert.equal(advise([session(18),session(12)]).weight,62.5)
+assert.equal(advise([session(18),session(12)],7).weight,60)
+assert.equal(advise([session(18),session(12)],8).weight,57)
+assert.equal(advise([session(18,row(60,5,2),row(60,7,1)),session(12)]).weight,62.5)
+assert.equal(advise([session(18,row(60,7,1)),session(12)]).weight,60)
+assert.equal(advise([session(18,row(60,5)),session(12)]).weight,60)
+assert.equal(advise([session(18),session(12,row(55))]).weight,60)
+assert.equal(advise([session(18),session(18)]).weight,60)
+assert.equal(advise([session(20),session(12)]).weight,60)
+assert.equal(advise([session(21),session(12)]).weight,60)
+assert.equal(advise([session(18,row(5)),session(12,row(5))]).weight,5)
+assert.equal(advise([session(18,row(0))]).weight,undefined)
+assert.equal(advise([session(18,row(),row(40))]).weight,undefined)
+assert.equal(advise([{...session(12),date:'2025-11-10'}]).weight,undefined)
+assert.equal(ctx.loadAdvice([],'Assisted Pull-Up','2026-01-20').weight,undefined)
+assert.equal(ctx.loadAdvice([],'Plank','2026-01-20',{seconds:30}),null)
+console.log('Goal-specific loading, missed targets, repeat days, mixed loads, stale history and limits passed.')

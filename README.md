@@ -1,5 +1,9 @@
 # RepClub
 
+**Log workout** and **My progress** show optional weight suggestions based on the member's own logs and current targets. The progression rule compares two recent sessions on different dates, at the same weight, with every planned set completed and two additional reps on the final set. Increases are capped at 5%. If the suggested increment is unavailable, repeat the current load. A shortfall can prompt a lighter suggestion. First sessions, mixed loads, assisted lifts, timed exercises, bodyweight sets and long breaks do not get automatic increases.
+
+These are app heuristics for healthy adults. RepClub cannot assess technique, effort, pain, recovery or equipment differences. Keep the same weight convention for each lift. **Use** changes only the editable weight in that row. Progress and leaderboards still use only saved workouts.
+
 **Exercises → Build split → My goal** offers Muscle gain, Fat loss and Strength. These are editable templates for adults. Strength puts main lifts first. The suggested fat-loss week includes a removable walk. Timed movements use seconds per set. **My split → Change goal** keeps the current exercises and regenerates targets when you choose a different goal. Review the new targets before saving. Goals and target numbers are visible only to their owner. Crew members can see the exercise names and session titles.
 
 Log workout shows the plan alongside the last logged performance. Only the values you submit in the workout log count toward progress.
